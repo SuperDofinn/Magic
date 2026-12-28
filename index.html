@@ -300,15 +300,20 @@
   }
   .modal-box h2 { margin: 0 0 8px; color: #e67e22; }
   .modal-box p { margin: 0 0 18px; color: #555; font-size: 14px; }
+  .modal-box .modal-actions { display: flex; gap: 8px; justify-content: center; }
   .modal-box button {
     background: #ff7f50;
     border: none;
     color: #fff;
     font-weight: 700;
-    padding: 10px 22px;
+    padding: 10px 18px;
     border-radius: 20px;
-    font-size: 15px;
+    font-size: 14px;
     cursor: pointer;
+  }
+  .modal-box button.secondary {
+    background: #dfe4ea;
+    color: #2f3542;
   }
 </style>
 </head>
@@ -336,13 +341,16 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.4</div>
+<div class="version-tag">v1.0.6</div>
 
 <div class="modal" id="modal">
   <div class="modal-box">
     <h2 id="modalTitle">過關！</h2>
     <p id="modalDesc">太紓壓了！</p>
-    <button id="modalBtn" onclick="initGame()">再玩一次</button>
+    <div class="modal-actions">
+      <button id="modalCloseBtn" class="secondary" style="display:none;" onclick="closeModal()">先關閉</button>
+      <button id="modalBtn" onclick="initGame()">再玩一次</button>
+    </div>
   </div>
 </div>
 
@@ -507,6 +515,8 @@ let rotY = 0;
 let gameOver = false;
 let beams = [];
 let slotNodes = [];
+let stuckSteps = 0;
+let deadlockWarned = false;
 
 const fxCanvas = document.getElementById('fxCanvas');
 const fxCtx = fxCanvas.getContext('2d');
@@ -516,6 +526,10 @@ function resizeFx() {
 }
 window.addEventListener('resize', resizeFx);
 resizeFx();
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('show');
+}
 
 function updateRescueBtn() {
   const btn = document.getElementById('rescueBtn');
@@ -528,15 +542,28 @@ function activateRescue() {
   rescueLeft--;
   tempSlotActive = true;
   tempSlotUsed = false;
+  stuckSteps = 0;
+  deadlockWarned = false;
   slots.push(null);
   playSound('tap');
+  closeModal();
   buildSlotNodes();
   syncSlotsUI();
   updateRescueBtn();
 }
 
 function checkCloseTempSlot() {
-  if (tempSlotActive && tempSlotUsed && slots.length === 7 && slots[6] === null) {
+  if (!tempSlotActive || slots.length !== 7) return false;
+  // 若前面 6 格有空位、且第 7 格還有搖桿，自動往前遞補並收回暫時格
+  if (slots[6] !== null) {
+    const frontEmpty = slots.slice(0, 6).findIndex(s => s === null);
+    if (frontEmpty !== -1) {
+      slots[frontEmpty] = slots[6];
+      slots[6] = null;
+      tempSlotUsed = true;
+    }
+  }
+  if (tempSlotUsed && slots[6] === null) {
     slots.pop();
     tempSlotActive = false;
     tempSlotUsed = false;
@@ -570,8 +597,11 @@ function initGame() {
   columns = [[], [], [], [], []];
   beams = [];
   gameOver = false;
+  stuckSteps = 0;
+  deadlockWarned = false;
   remainCount = TOTAL_CELLS;
   document.getElementById('modal').classList.remove('show');
+  document.getElementById('modalCloseBtn').style.display = 'none';
 
   const colorTotals = [0, 0, 0, 0, 0, 0, 0, 0];
   for (let z = 0; z < N; z++) {
@@ -655,7 +685,7 @@ function syncSlotsUI() {
       el.dataset.sig = sig;
     }
     const joy = el.firstChild;
-    joy.classList.toggle('spinning', !!s.spinning);
+    joy.classList.toggle('spinning', !!(s && s.spinning));
     const knob = joy.querySelector('.knob');
     if (knob && knob.textContent !== String(s.count)) knob.textContent = String(s.count);
   }
@@ -703,6 +733,8 @@ function pickFromColumn(colIdx) {
   if (emptyIdx === -1) return;
 
   pickLock = true;
+  stuckSteps = 0;
+  deadlockWarned = false;
   playSound('tap');
   const picked = col.shift();
   slots[emptyIdx] = { ...picked, spinning: false, merging: false };
@@ -735,6 +767,8 @@ function checkMerge() {
       };
       slots[i2] = null;
       slots[i3] = null;
+      stuckSteps = 0;
+      deadlockWarned = false;
       playSound('merge');
       setTimeout(() => {
         if (slots[i1]) slots[i1].merging = false;
@@ -768,7 +802,7 @@ function projectPoint(rx, ry, rz) {
 }
 
 function spawnBeam(wx, wy, wz, colorId, slotIdx) {
-  if (beams.length > 36) return;
+  if (beams.length > 72) return;
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
   const rectC = canvas.getBoundingClientRect();
@@ -795,6 +829,7 @@ function runAbsorbStep() {
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
   let changed = false;
+  let totalAbsorbedThisStep = 0;
   const touchedColumns = new Set();
 
   for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
@@ -804,25 +839,33 @@ function runAbsorbStep() {
 
     for (let i = exposedList.length - 1; i >= 0 && absorbed < 4 && s.count > 0; i--) {
       const v = exposedList[i];
-            if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
+      if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
-      let canSeeSide = false;
+      let canSee = false;
       const sideDirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0]];
       for (let dIdx = 0; dIdx < 4; dIdx++) {
         const [dx, dy, dz] = sideDirs[dIdx];
-        if (getCell(v.x + dx, v.y + dy, v.z + dz) !== 0) continue;
         const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
-        if (nr.z > 0.15) { canSeeSide = true; break; }
+        if (nr.z <= 0.15) continue;
+        let blocked = false;
+        for (let step = 1; step < N; step++) {
+          if (getCell(v.x + dx * step, v.y + dy * step, v.z + dz * step) !== 0) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked) { canSee = true; break; }
       }
-      if (!canSeeSide) continue;
+      if (!canSee) continue;
 
-      if (absorbed === 0) spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
+      spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
       grid[idxOf(v.x, v.y, v.z)] = 0;
       touchedColumns.add(v.x + v.z * N);
       remainCount--;
       s.count--;
       absorbed++;
+      totalAbsorbedThisStep++;
       changed = true;
     }
 
@@ -833,6 +876,28 @@ function runAbsorbStep() {
     } else if (s.spinning) {
       s.spinning = false;
       changed = true;
+    }
+  }
+
+  if (totalAbsorbedThisStep > 0) {
+    stuckSteps = 0;
+    deadlockWarned = false;
+  } else {
+    const isFull = slots.every(s => s !== null);
+    if (isFull && remainCount > 0) {
+      stuckSteps++;
+      if (stuckSteps >= 40 && !deadlockWarned) {
+        deadlockWarned = true;
+        document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
+        document.getElementById('modalDesc').textContent = rescueLeft > 0
+          ? `轉完一圈沒有可消除的顏色。你可以先按「先關閉」使用右上角的救援 (${rescueLeft})，或直接重玩。`
+          : '轉完一圈沒有可消除的顏色，且救援次數已用完，可以按重玩再挑戰一次。';
+        document.getElementById('modalCloseBtn').style.display = rescueLeft > 0 ? 'inline-block' : 'none';
+        document.getElementById('modalBtn').textContent = '重玩';
+        document.getElementById('modal').classList.add('show');
+      }
+    } else {
+      stuckSteps = 0;
     }
   }
 
@@ -853,6 +918,8 @@ function runAbsorbStep() {
     updateRescueBtn();
     document.getElementById('modalTitle').textContent = '萬格全數清空！';
     document.getElementById('modalDesc').textContent = '你成功拆解了整座 12,167 格魔術方塊！';
+    document.getElementById('modalCloseBtn').style.display = 'none';
+    document.getElementById('modalBtn').textContent = '再玩一次';
     document.getElementById('modal').classList.add('show');
   }
 
@@ -870,7 +937,7 @@ const CUBE_FACES = [
 
 function drawScene() {
   absorbTick++;
-  if (absorbTick % 6 === 0) runAbsorbStep();
+  if (absorbTick % 8 === 0) runAbsorbStep();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   rotY += 0.013;
@@ -947,8 +1014,6 @@ function drawScene() {
     const px = u * u * bm.sx + 2 * u * bm.t * cx + bm.t * bm.t * bm.tx;
     const py = u * u * bm.sy + 2 * u * bm.t * cy + bm.t * bm.t * bm.ty;
     fxCtx.fillStyle = '#fff';
-    fxCtx.shadowColor = bm.color;
-    fxCtx.shadowBlur = 10;
     fxCtx.beginPath();
     fxCtx.arc(px, py, 5, 0, Math.PI * 2);
     fxCtx.fill();
@@ -963,5 +1028,3 @@ drawScene();
 </script>
 </body>
 </html>
-
-
