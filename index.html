@@ -336,7 +336,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.3</div>
+<div class="version-tag">v1.0.4</div>
 
 <div class="modal" id="modal">
   <div class="modal-box">
@@ -693,7 +693,8 @@ function renderPool() {
     poolEl.appendChild(colEl);
   });
 }
- let pickLock = false;
+
+let pickLock = false;
 function pickFromColumn(colIdx) {
   if (gameOver || pickLock) return;
   const col = columns[colIdx];
@@ -761,7 +762,7 @@ function projectPoint(rx, ry, rz) {
   const f = dist / (dist - rz);
   return {
     x: canvas.width / 2 + rx * scale * f,
-        y: canvas.height / 2 + ry * scale * f,
+    y: canvas.height / 2 + ry * scale * f,
     z: rz
   };
 }
@@ -803,11 +804,18 @@ function runAbsorbStep() {
 
     for (let i = exposedList.length - 1; i >= 0 && absorbed < 4 && s.count > 0; i--) {
       const v = exposedList[i];
-      if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
+            if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
-      const r = rotatePoint(v.x - halfN, v.y - halfN, v.z - halfN, cosY, sinY, cosX, sinX);
-      if (r.z < -0.5) continue;
+      let canSeeSide = false;
+      const sideDirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0]];
+      for (let dIdx = 0; dIdx < 4; dIdx++) {
+        const [dx, dy, dz] = sideDirs[dIdx];
+        if (getCell(v.x + dx, v.y + dy, v.z + dz) !== 0) continue;
+        const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
+        if (nr.z > 0.15) { canSeeSide = true; break; }
+      }
+      if (!canSeeSide) continue;
 
       if (absorbed === 0) spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
       grid[idxOf(v.x, v.y, v.z)] = 0;
@@ -955,4 +963,5 @@ drawScene();
 </script>
 </body>
 </html>
+
 
