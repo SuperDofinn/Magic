@@ -16,7 +16,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 10px 14px;
+    padding: 8px 10px 10px;
     position: relative;
   }
   #fxCanvas {
@@ -53,7 +53,7 @@
   .badge {
     background: rgba(255,255,255,0.25);
     backdrop-filter: blur(6px);
-    padding: 6px 9px;
+    padding: 5px 9px;
     border-radius: 20px;
     font-size: 12px;
     text-shadow: 0 1px 3px rgba(0,0,0,0.2);
@@ -65,7 +65,7 @@
     border: none;
     color: #fff;
     font-weight: 700;
-    padding: 6px 9px;
+    padding: 5px 9px;
     border-radius: 20px;
     cursor: pointer;
     font-size: 12px;
@@ -91,11 +91,12 @@
     position: relative;
     width: 100%;
     max-width: 440px;
-    height: 315px;
+    height: 255px;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 10;
+    flex-shrink: 0;
   }
   #cubeCanvas { width: 100%; height: 100%; pointer-events: none; }
   .slots-wrap {
@@ -104,21 +105,22 @@
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     gap: 6px;
-    padding: 8px;
+    padding: 6px;
     background: rgba(255,255,255,0.24);
-    border-radius: 18px;
+    border-radius: 16px;
     box-shadow: inset 0 2px 6px rgba(0,0,0,0.12);
     z-index: 15;
     transition: all 0.2s ease;
+    flex-shrink: 0;
   }
   .slots-wrap.has-temp {
     grid-template-columns: repeat(7, 1fr);
     gap: 4px;
   }
   .slot {
-    aspect-ratio: 0.78;
+    aspect-ratio: 0.85;
     background: rgba(255,255,255,0.72);
-    border-radius: 14px;
+    border-radius: 12px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -134,29 +136,33 @@
     0%, 100% { box-shadow: 0 0 0 0 rgba(255, 195, 18, 0.5); }
     50%      { box-shadow: 0 0 10px 2px rgba(255, 195, 18, 0.85); }
   }
-  .slot.merging { animation: mergePop 0.45s ease; }
+  .slot.merging {
+    animation: mergePop 0.55s cubic-bezier(0.22, 1.4, 0.36, 1);
+    z-index: 25;
+  }
   @keyframes mergePop {
-    0% { transform: scale(1); }
-    40% { transform: scale(1.3); filter: brightness(1.3); }
-    100% { transform: scale(1); }
+    0%   { transform: scale(1); filter: brightness(1); }
+    25%  { transform: scale(1.42) rotate(-6deg); filter: brightness(1.45); box-shadow: 0 0 18px #fff; }
+    55%  { transform: scale(1.18) rotate(5deg); filter: brightness(1.25); }
+    100% { transform: scale(1) rotate(0deg); filter: brightness(1); }
   }
   .joystick {
-    width: 46px;
-    height: 50px;
+    width: 44px;
+    height: 46px;
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     pointer-events: none;
   }
-  .slots-wrap.has-temp .joystick { transform: scale(0.88); }
+  .slots-wrap.has-temp .joystick { transform: scale(0.86); }
   .joystick .base {
-    width: 30px;
-    height: 14px;
+    width: 28px;
+    height: 12px;
     border-radius: 50%;
     background: rgba(0,0,0,0.28);
     position: absolute;
-    bottom: 3px;
+    bottom: 2px;
     box-shadow: inset 0 2px 3px rgba(0,0,0,0.35);
   }
   .joystick .stick-orbit {
@@ -168,17 +174,17 @@
     justify-content: center;
   }
   .joystick .shaft {
-    width: 10px;
-    height: 20px;
+    width: 9px;
+    height: 18px;
     border-radius: 5px;
     position: absolute;
-    bottom: 10px;
+    bottom: 9px;
     transform-origin: bottom center;
     filter: brightness(0.75);
   }
   .joystick .knob {
-    width: 36px;
-    height: 27px;
+    width: 34px;
+    height: 25px;
     border-radius: 50%;
     position: absolute;
     top: 3px;
@@ -193,16 +199,16 @@
     transition: border-radius 0.2s, transform 0.2s;
   }
   .joystick.tier-1 .knob {
-    width: 39px;
-    height: 30px;
+    width: 37px;
+    height: 28px;
     top: 1px;
-    border-radius: 11px 11px 16px 16px;
+    border-radius: 10px 10px 15px 15px;
     border: 2px solid #fff;
     box-shadow: 0 0 8px rgba(255,255,255,0.8), inset 0 3px 4px rgba(255,255,255,0.6), 0 4px 0 rgba(0,0,0,0.32);
   }
   .joystick.tier-2 .knob {
-    width: 41px;
-    height: 32px;
+    width: 39px;
+    height: 30px;
     top: 0px;
     border-radius: 0;
     clip-path: polygon(28% 0%, 72% 0%, 100% 30%, 100% 70%, 72% 100%, 28% 100%, 0% 70%, 0% 30%);
@@ -210,8 +216,8 @@
     box-shadow: 0 0 12px rgba(255, 224, 102, 0.9), inset 0 4px 6px rgba(255,255,255,0.7);
   }
   .joystick.tier-3 .knob {
-    width: 44px;
-    height: 35px;
+    width: 42px;
+    height: 33px;
     top: -1px;
     border-radius: 0;
     clip-path: polygon(50% 0%, 66% 18%, 92% 12%, 86% 42%, 100% 62%, 78% 76%, 80% 100%, 50% 88%, 20% 100%, 22% 76%, 0% 62%, 14% 42%, 8% 12%, 34% 18%);
@@ -221,17 +227,17 @@
   .spinning .knob { animation: joystickOrbit 0.4s linear infinite; }
   .spinning .shaft { animation: shaftTilt 0.4s linear infinite; }
   @keyframes joystickOrbit {
-    0%   { transform: translate(0px, -6px); }
-    25%  { transform: translate(7px, 0px); }
-    50%  { transform: translate(0px, 6px); }
-    75%  { transform: translate(-7px, 0px); }
-    100% { transform: translate(0px, -6px); }
+    0%   { transform: translate(0px, -5px); }
+    25%  { transform: translate(6px, 0px); }
+    50%  { transform: translate(0px, 5px); }
+    75%  { transform: translate(-6px, 0px); }
+    100% { transform: translate(0px, -5px); }
   }
   @keyframes shaftTilt {
     0%   { transform: rotate(0deg) scaleY(1.08); }
-    25%  { transform: rotate(24deg) scaleY(0.95); }
+    25%  { transform: rotate(22deg) scaleY(0.95); }
     50%  { transform: rotate(0deg) scaleY(0.82); }
-    75%  { transform: rotate(-24deg) scaleY(0.95); }
+    75%  { transform: rotate(-22deg) scaleY(0.95); }
     100% { transform: rotate(0deg) scaleY(1.08); }
   }
   .pool-wrap {
@@ -239,47 +245,67 @@
     max-width: 460px;
     z-index: 30;
     position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 4px;
   }
   .pool-label {
     font-size: 11px;
     color: rgba(255,255,255,0.95);
     font-weight: 700;
-    margin: 0 0 5px 6px;
+    margin: 0 0 4px 6px;
     text-shadow: 0 1px 2px rgba(0,0,0,0.25);
   }
   .pool {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 8px;
-    padding: 8px 6px 8px;
+    gap: 6px;
+    padding: 6px 5px;
     background: rgba(255,255,255,0.18);
-    border-radius: 16px;
+    border-radius: 14px;
+    overflow-y: auto;
+    max-height: 100%;
   }
-  .pool-col { display: flex; flex-direction: column; gap: 8px; }
+  .pool-col { display: flex; flex-direction: column; gap: 5px; }
   .pool-item {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 60px;
-    background: rgba(255,255,255,0.26);
-    border-radius: 14px;
+    height: 48px;
+    background: rgba(255,255,255,0.72);
+    border-radius: 12px;
     border: none;
     padding: 0;
-    transition: transform 0.08s, opacity 0.15s;
+    transition: transform 0.08s;
     touch-action: manipulation;
   }
+  .pool-item .joystick { transform: scale(0.82); }
   .pool-item.selectable {
-    background: rgba(255,255,255,0.82);
+    background: rgba(255,255,255,0.95);
     cursor: pointer;
-    box-shadow: 0 4px 0 rgba(0,0,0,0.16), inset 0 0 0 2px #fff;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.16), 0 0 0 2.5px #fff, 0 0 10px rgba(255, 255, 255, 0.75);
+    animation: firstRowGlow 1.4s ease-in-out infinite;
+    position: relative;
+    z-index: 2;
+  }
+  @keyframes firstRowGlow {
+    0%, 100% { box-shadow: 0 3px 0 rgba(0,0,0,0.16), 0 0 0 2.5px #fff, 0 0 6px rgba(255, 235, 130, 0.65); }
+    50%      { box-shadow: 0 3px 0 rgba(0,0,0,0.16), 0 0 0 2.5px #ffe066, 0 0 14px rgba(255, 235, 130, 1); }
   }
   .pool-item.selectable:active {
     transform: translateY(2px) scale(0.95);
     box-shadow: 0 1px 0 rgba(0,0,0,0.16);
   }
-  .pool-item.locked { opacity: 0.38; cursor: not-allowed; filter: grayscale(0.2); }
-  .pool-item.empty { opacity: 0.12; pointer-events: none; }
+  /* 後排也維持明亮清楚好看顏色，僅透過無邊框與略小層次區分不可點擊 */
+  .pool-item.locked {
+    background: rgba(255,255,255,0.68);
+    cursor: not-allowed;
+    opacity: 0.92;
+  }
+  .pool-item.empty { opacity: 0.14; pointer-events: none; background: rgba(255,255,255,0.2); }
   .modal {
     position: fixed;
     inset: 0;
@@ -295,12 +321,12 @@
     border-radius: 22px;
     padding: 24px 28px;
     text-align: center;
-    max-width: 300px;
+    max-width: 310px;
     box-shadow: 0 12px 32px rgba(0,0,0,0.3);
   }
   .modal-box h2 { margin: 0 0 8px; color: #e67e22; }
-  .modal-box p { margin: 0 0 18px; color: #555; font-size: 14px; }
-  .modal-box .modal-actions { display: flex; gap: 8px; justify-content: center; }
+  .modal-box p { margin: 0 0 18px; color: #555; font-size: 14px; line-height: 1.5; }
+  .modal-box .modal-actions { display: flex; gap: 10px; justify-content: center; }
   .modal-box button {
     background: #ff7f50;
     border: none;
@@ -314,6 +340,10 @@
   .modal-box button.secondary {
     background: #dfe4ea;
     color: #2f3542;
+  }
+  .modal-box button.rescue-action {
+    background: linear-gradient(135deg, #ffd32a, #ff9f43);
+    color: #222;
   }
 </style>
 </head>
@@ -331,25 +361,27 @@
 </div>
 
 <div id="stage">
-  <canvas id="cubeCanvas" width="440" height="315"></canvas>
+  <canvas id="cubeCanvas" width="440" height="255"></canvas>
 </div>
 
 <div class="slots-wrap" id="slots"></div>
 
 <div class="pool-wrap">
-  <div class="pool-label">▼ 僅第一排亮起可點擊（拿走後自動遞補）</div>
+  <div class="pool-label">▼ 僅第一排亮框發光可點擊（下方 6 排皆清晰顯示顏色）</div>
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.7</div>
+<div class="version-tag">v1.0.9</div>
 
 <div class="modal" id="modal">
   <div class="modal-box">
     <h2 id="modalTitle">過關！</h2>
     <p id="modalDesc">太紓壓了！</p>
     <div class="modal-actions">
-      <button id="modalCloseBtn" class="secondary" style="display:none;" onclick="closeModal()">先關閉</button>
-      <button id="modalBtn" onclick="initGame()">再玩一次</button>
+      <!-- 左邊：重玩 -->
+      <button id="modalReplayBtn" onclick="initGame()">重玩</button>
+      <!-- 右邊：救援或先關閉再試試 -->
+      <button id="modalRightBtn" class="rescue-action" style="display:none;" onclick="handleModalRightBtn()">使用救援</button>
     </div>
   </div>
 </div>
@@ -514,6 +546,8 @@ const rotX = -0.32;
 let rotY = 0;
 let gameOver = false;
 let beams = [];
+let particles = [];
+let rings = [];
 let slotNodes = [];
 let stuckSteps = 0;
 let deadlockWarned = false;
@@ -529,6 +563,37 @@ resizeFx();
 
 function closeModal() {
   document.getElementById('modal').classList.remove('show');
+}
+
+function handleModalRightBtn() {
+  if (rescueLeft > 0 && !tempSlotActive && !gameOver) {
+    activateRescue();
+  } else {
+    closeModal();
+  }
+}
+
+function spawnMergeFx(slotIdx, colorHex) {
+  const el = slotNodes[slotIdx];
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+
+  rings.push({ x: cx, y: cy, r: 10, maxR: 58, color: colorHex, t: 0 });
+  for (let i = 0; i < 18; i++) {
+    const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.25;
+    const speed = 2.4 + Math.random() * 4.2;
+    particles.push({
+      x: cx,
+      y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 0.8,
+      size: 3.5 + Math.random() * 3.5,
+      color: i % 3 === 0 ? '#fff' : (i % 3 === 1 ? '#ffd32a' : colorHex),
+      life: 1
+    });
+  }
 }
 
 function updateRescueBtn() {
@@ -595,12 +660,14 @@ function initGame() {
   tempSlotUsed = false;
   columns = [[], [], [], [], []];
   beams = [];
+  particles = [];
+  rings = [];
   gameOver = false;
   stuckSteps = 0;
   deadlockWarned = false;
   remainCount = TOTAL_CELLS;
   document.getElementById('modal').classList.remove('show');
-  document.getElementById('modalCloseBtn').style.display = 'none';
+  document.getElementById('modalRightBtn').style.display = 'none';
 
   const colorTotals = [0, 0, 0, 0, 0, 0, 0, 0];
   for (let z = 0; z < N; z++) {
@@ -629,19 +696,26 @@ function initGame() {
   }
   rebuildExposedCache();
 
+  // 每個按鈕的數字分佈控制在 150 ~ 250 之間；最後剩餘不足 150 的部分併成最後一支
   const rawPool = [];
   for (let c = 1; c <= 7; c++) {
     let rem = colorTotals[c];
     while (rem > 0) {
-      const minTake = c === 7 ? 160 : 100;
-      const maxTake = c === 7 ? 280 : 220;
-      const take = Math.min(rem, minTake + Math.floor(Math.random() * (maxTake - minTake + 1)));
+      let take;
+      if (rem <= 250) {
+        take = rem;
+      } else if (rem - 150 < 150) {
+        take = Math.round(rem / 2);
+      } else {
+        take = 150 + Math.floor(Math.random() * 101);
+        if (rem - take < 150) take = rem - 150;
+      }
       rawPool.push({ colorId: c, count: take, tier: 0 });
       rem -= take;
     }
   }
 
-  // 計算每個顏色「靠近底部」的權重（越靠近底層 y=22 分數越高）
+  // 計算每個顏色「靠近底部」的權重
   const colorWeights = [0, 0, 0, 0, 0, 0, 0, 0];
   for (let y = 0; y < N; y++) {
     const layerWeight = Math.pow(y + 1, 2);
@@ -652,10 +726,8 @@ function initGame() {
       }
     }
   }
-  // 額外拉高黑色 (id: 7) 的初始出現機率
   colorWeights[7] *= 1.8;
 
-  // 依據權重分數做加權隨機排序（保留隨機感，但底層多＆黑色的搖桿更容易排在前排）
   const orderedPool = [];
   while (rawPool.length > 0) {
     let totalW = 0;
@@ -726,7 +798,7 @@ function renderPool() {
   columns.forEach((col, colIdx) => {
     const colEl = document.createElement('div');
     colEl.className = 'pool-col';
-    for (let row = 0; row < 3; row++) {
+    for (let row = 0; row < 6; row++) {
       const item = col[row];
       if (!item) {
         const div = document.createElement('div');
@@ -799,10 +871,11 @@ function checkMerge() {
       stuckSteps = 0;
       deadlockWarned = false;
       playSound('merge');
+      spawnMergeFx(i1, COLORS[Number(cid)].hex);
       setTimeout(() => {
         if (slots[i1]) slots[i1].merging = false;
         syncSlotsUI();
-      }, 450);
+      }, 550);
     }
   }
 }
@@ -820,7 +893,7 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
 }
 
 function projectPoint(rx, ry, rz) {
-  const scale = 6.8;
+  const scale = 5.6;
   const dist = 74;
   const f = dist / (dist - rz);
   return {
@@ -864,15 +937,15 @@ function runAbsorbStep() {
   for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
     const s = slots[slotIdx];
     if (!s || s.count <= 0) continue;
-    let absorbed = 0;
 
-    for (let i = exposedList.length - 1; i >= 0 && absorbed < 4 && s.count > 0; i--) {
+    const candidates = [];
+    const sideDirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0]];
+    for (let i = 0; i < exposedList.length; i++) {
       const v = exposedList[i];
       if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
       let canSee = false;
-      const sideDirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0]];
       for (let dIdx = 0; dIdx < 4; dIdx++) {
         const [dx, dy, dz] = sideDirs[dIdx];
         const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
@@ -887,6 +960,17 @@ function runAbsorbStep() {
         if (!blocked) { canSee = true; break; }
       }
       if (!canSee) continue;
+
+      const r = rotatePoint(v.x - halfN, v.y - halfN, v.z - halfN, cosY, sinY, cosX, sinX);
+      candidates.push({ v, depth: r.z });
+    }
+
+    candidates.sort((a, b) => b.depth - a.depth);
+
+    let absorbed = 0;
+    for (let k = 0; k < candidates.length && absorbed < 4 && s.count > 0; k++) {
+      const v = candidates[k].v;
+      if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
       spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
       grid[idxOf(v.x, v.y, v.z)] = 0;
@@ -918,11 +1002,20 @@ function runAbsorbStep() {
       if (stuckSteps >= 40 && !deadlockWarned) {
         deadlockWarned = true;
         document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
-        document.getElementById('modalDesc').textContent = rescueLeft > 0
-          ? `轉完一圈沒有可消除的顏色。你可以先按「先關閉」使用右上角的救援 (${rescueLeft})，或直接重玩。`
-          : '轉完一圈沒有可消除的顏色，且救援次數已用完，可以按重玩再挑戰一次。';
-        document.getElementById('modalCloseBtn').style.display = rescueLeft > 0 ? 'inline-block' : 'none';
-        document.getElementById('modalBtn').textContent = '重玩';
+        document.getElementById('modalReplayBtn').textContent = '重玩';
+        const rightBtn = document.getElementById('modalRightBtn');
+        rightBtn.style.display = 'inline-block';
+        if (rescueLeft > 0) {
+          document.getElementById('modalDesc').textContent =
+            `轉完一圈沒有可消除的顏色。你可以直接按右邊使用救援 (${rescueLeft})，或按左邊重玩。`;
+          rightBtn.textContent = `使用救援 (${rescueLeft})`;
+          rightBtn.className = 'rescue-action';
+        } else {
+          document.getElementById('modalDesc').textContent =
+            '轉完一圈沒有可消除的顏色，且救援次數已用完。你可以先關閉再試試，或按左邊重玩。';
+          rightBtn.textContent = '關閉再試試';
+          rightBtn.className = 'secondary';
+        }
         document.getElementById('modal').classList.add('show');
       }
     } else {
@@ -947,8 +1040,8 @@ function runAbsorbStep() {
     updateRescueBtn();
     document.getElementById('modalTitle').textContent = '萬格全數清空！';
     document.getElementById('modalDesc').textContent = '你成功拆解了整座 12,167 格魔術方塊！';
-    document.getElementById('modalCloseBtn').style.display = 'none';
-    document.getElementById('modalBtn').textContent = '再玩一次';
+    document.getElementById('modalReplayBtn').textContent = '再玩一次';
+    document.getElementById('modalRightBtn').style.display = 'none';
     document.getElementById('modal').classList.add('show');
   }
 
@@ -1022,7 +1115,9 @@ function drawScene() {
     ctx.stroke();
   }
 
+  // 特效層：光線 + 三合一合併圓環與星光粒子
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
     bm.t += 0.1;
@@ -1045,6 +1140,37 @@ function drawScene() {
     fxCtx.fillStyle = '#fff';
     fxCtx.beginPath();
     fxCtx.arc(px, py, 5, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.restore();
+  }
+
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const rg = rings[i];
+    rg.t += 0.06;
+    if (rg.t >= 1) { rings.splice(i, 1); continue; }
+    const r = rg.r + (rg.maxR - rg.r) * rg.t;
+    fxCtx.save();
+    fxCtx.globalAlpha = 1 - rg.t;
+    fxCtx.strokeStyle = rg.color;
+    fxCtx.lineWidth = 6 * (1 - rg.t);
+    fxCtx.beginPath();
+    fxCtx.arc(rg.x, rg.y, r, 0, Math.PI * 2);
+    fxCtx.stroke();
+    fxCtx.restore();
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.vy += 0.14;
+    pt.life -= 0.032;
+    if (pt.life <= 0) { particles.splice(i, 1); continue; }
+    fxCtx.save();
+    fxCtx.globalAlpha = pt.life;
+    fxCtx.fillStyle = pt.color;
+    fxCtx.beginPath();
+    fxCtx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
     fxCtx.fill();
     fxCtx.restore();
   }
