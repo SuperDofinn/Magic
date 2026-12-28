@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>萬格 3D 魔術方塊 - 內外分層異色版</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 10px 14px;
+    position: relative;
+  }
+  #fxCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  .top-bar {
+    width: 100%;
+    max-width: 460px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #fff;
+    font-weight: 700;
+    gap: 5px;
+    z-index: 10;
+  }
+  .badge {
+    background: rgba(255,255,255,0.25);
+    backdrop-filter: blur(6px);
+    padding: 6px 9px;
+    border-radius: 20px;
+    font-size: 12px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    white-space: nowrap;
+  }
+  .btn-group {
+    display: flex;
+    gap: 5px;
+  }
+  .btn {
+    background: rgba(255,255,255,0.32);
+    border: none;
+    color: #fff;
+    font-weight: 700;
+    padding: 6px 9px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 12px;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn-rescue {
+    background: linear-gradient(135deg, #ffd32a, #ff9f43);
+    color: #222;
+  }
+  .btn-rescue:disabled {
+    background: rgba(255,255,255,0.2);
+    color: rgba(255,255,255,0.55);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .btn-bgm.off {
+    background: rgba(0,0,0,0.25);
+    color: rgba(255,255,255,0.75);
+  }
+
+  #stage {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    height: 315px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+  #cubeCanvas { width: 100%; height: 100%; pointer-events: none; }
+
+  /* 6格搖桿盤面（救援時會暫時變成 7 格） */
+  .slots-wrap {
+    width: 100%;
+    max-width: 460px;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    padding: 8px;
+    background: rgba(255,255,255,0.24);
+    border-radius: 18px;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.12);
+    z-index: 15;
+    transition: all 0.2s ease;
+  }
+  .slots-wrap.has-temp {
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .slot {
+    aspect-ratio: 0.78;
+    background: rgba(255,255,255,0.72);
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    box-shadow: inset 0 -3px 6px rgba(0,0,0,0.12);
+  }
+  .slot.temp-slot {
+    background: rgba(255, 243, 176, 0.92);
+    border: 2px dashed #ff9f43;
+    animation: pulseTemp 1.1s ease-in-out infinite;
+  }
+  @keyframes pulseTemp {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 195, 18, 0.5); }
+    50%      { box-shadow: 0 0 10px 2px rgba(255, 195, 18, 0.85); }
+  }
+  .slot.merging { animation: mergePop 0.45s ease; }
+  @keyframes mergePop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.3); filter: brightness(1.3); }
+    100% { transform: scale(1); }
+  }
+
+  /* === 搖桿與蘑菇頭多階進化造型 === */
+  .joystick {
+    width: 46px;
+    height: 50px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .slots-wrap.has-temp .joystick {
+    transform: scale(0.88);
+  }
+  .joystick .base {
+    width: 30px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.28);
+    position: absolute;
+    bottom: 3px;
+    box-shadow: inset 0 2px 3px rgba(0,0,0,0.35);
+  }
+  .joystick .stick-orbit {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .joystick .shaft {
+    width: 10px;
+    height: 20px;
+    border-radius: 5px;
+    position: absolute;
+    bottom: 10px;
+    transform-origin: bottom center;
+    filter: brightness(0.75);
+  }
+  .joystick .knob {
+    width: 36px;
+    height: 27px;
+    border-radius: 50%;
+    position: absolute;
+    top: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    box-shadow: inset 0 3px 4px rgba(255,255,255,0.42), 0 4px 0 rgba(0,0,0,0.28);
+    transition: border-radius 0.2s, transform 0.2s;
+  }
+  .joystick.tier-1 .knob {
+    width: 39px;
+    height: 30px;
+    top: 1px;
+    border-radius: 11px 11px 16px 16px;
+    border: 2px solid #fff;
+    box-shadow: 0 0 8px rgba(255,255,255,0.8), inset 0 3px 4px rgba(255,255,255,0.6), 0 4px 0 rgba(0,0,0,0.32);
+  }
+  .joystick.tier-2 .knob {
+    width: 41px;
+    height: 32px;
+    top: 0px;
+    border-radius: 0;
+    clip-path: polygon(28% 0%, 72% 0%, 100% 30%, 100% 70%, 72% 100%, 28% 100%, 0% 70%, 0% 30%);
+    border: 2.5px solid #ffe066;
+    box-shadow: 0 0 12px rgba(255, 224, 102, 0.9), inset 0 4px 6px rgba(255,255,255,0.7);
+  }
+  .joystick.tier-3 .knob {
+    width: 44px;
+    height: 35px;
+    top: -1px;
+    border-radius: 0;
+    clip-path: polygon(50% 0%, 66% 18%, 92% 12%, 86% 42%, 100% 62%, 78% 76%, 80% 100%, 50% 88%, 20% 100%, 22% 76%, 0% 62%, 14% 42%, 8% 12%, 34% 18%);
+    border: 2.5px solid #ffd32a;
+    filter: drop-shadow(0 0 6px #ffd32a);
+  }
+
+  .spinning .knob { animation: joystickOrbit 0.4s linear infinite; }
+  .spinning .shaft { animation: shaftTilt 0.4s linear infinite; }
+  @keyframes joystickOrbit {
+    0%   { transform: translate(0px, -6px); }
+    25%  { transform: translate(7px, 0px); }
+    50%  { transform: translate(0px, 6px); }
+    75%  { transform: translate(-7px, 0px); }
+    100% { transform: translate(0px, -6px); }
+  }
+  @keyframes shaftTilt {
+    0%   { transform: rotate(0deg) scaleY(1.08); }
+    25%  { transform: rotate(24deg) scaleY(0.95); }
+    50%  { transform: rotate(0deg) scaleY(0.82); }
+    75%  { transform: rotate(-24deg) scaleY(0.95); }
+    100% { transform: rotate(0deg) scaleY(1.08); }
+  }
+
+  /* 候補區 */
+  .pool-wrap {
+    width: 100%;
+    max-width: 460px;
+    z-index: 30;
+    position: relative;
+  }
+  .pool-label {
+    font-size: 11px;
+    color: rgba(255,255,255,0.95);
+    font-weight: 700;
+    margin: 0 0 5px 6px;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.25);
+  }
+  .pool {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    padding: 8px 6px 8px;
+    background: rgba(255,255,255,0.18);
+    border-radius: 16px;
+  }
+  .pool-col { display: flex; flex-direction: column; gap: 8px; }
+  .pool-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 60px;
+    background: rgba(255,255,255,0.26);
+    border-radius: 14px;
+    border: none;
+    padding: 0;
+    transition: transform 0.08s, opacity 0.15s;
+    touch-action: manipulation;
+  }
+  .pool-item.selectable {
+    background: rgba(255,255,255,0.82);
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.16), inset 0 0 0 2px #fff;
+  }
+  .pool-item.selectable:active {
+    transform: translateY(2px) scale(0.95);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.16);
+  }
+  .pool-item.locked { opacity: 0.38; cursor: not-allowed; filter: grayscale(0.2); }
+  .pool-item.empty { opacity: 0.12; pointer-events: none; }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.48);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 99;
+  }
+  .modal.show { display: flex; }
+  .modal-box {
+    background: #fff;
+    border-radius: 22px;
+    padding: 24px 28px;
+    text-align: center;
+    max-width: 300px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.3);
+  }
+  .modal-box h2 { margin: 0 0 8px; color: #e67e22; }
+  .modal-box p { margin: 0 0 18px; color: #555; font-size: 14px; }
+  .modal-box button {
+    background: #ff7f50;
+    border: none;
+    color: #fff;
+    font-weight: 700;
+    padding: 10px 22px;
+    border-radius: 20px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="fxCanvas"></canvas>
+
+<div class="top-bar">
+  <div class="badge" id="remainText">剩餘：12,167</div>
+  <div class="btn-group">
+    <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM：關</button>
+    <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援 (3)</button>
+    <button class="btn" onclick="initGame()">重玩</button>
+  </div>
+</div>
+
+<div id="stage">
+  <canvas id="cubeCanvas" width="440" height="315"></canvas>
+</div>
+
+<div class="slots-wrap" id="slots"></div>
+
+<div class="pool-wrap">
+  <div class="pool-label">▼ 僅第一排亮起可點擊（拿走後自動遞補）</div>
+  <div class="pool" id="pool"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <h2 id="modalTitle">過關！</h2>
+    <p id="modalDesc">太紓壓了！</p>
+    <button id="modalBtn" onclick="initGame()">再玩一次</button>
+  </div>
+</div>
+
+<script>
+const N = 23; // 23 x 23 x 23 = 12,167 格
+const N2 = N * N;
+const TOTAL_CELLS = N * N * N;
+const BOTTOM_Y = N - 1;
+
+const LINE1 = 7;
+const LINE2 = 15;
+
+const COLORS = [
+  null,
+  { id: 1, name: 'red',    hex: '#e52521', rgb: [229, 37, 33] },
+  { id: 2, name: 'blue',   hex: '#1e90ff', rgb: [30, 144, 255] },
+  { id: 3, name: 'yellow', hex: '#ffd32a', rgb: [255, 211, 42] },
+  { id: 4, name: 'green',  hex: '#2ed573', rgb: [46, 213, 115] },
+  { id: 5, name: 'orange', hex: '#ff7f50', rgb: [255, 127, 80] },
+  { id: 6, name: 'white',  hex: '#f5f6fa', rgb: [245, 246, 250] },
+  { id: 7, name: 'black',  hex: '#1e1e24', rgb: [30, 30, 36] }
+];
+
+// 每一層 (by = 0 上層, 1 中層, 2 下層) 的 3x3 區域獨立顏色配置
+const LAYER_COLOR_MAPS = [
+  [
+    [1, 2, 3],
+    [4, 5, 6],
+    [2, 3, 1]
+  ],
+  [
+    [5, 6, 4],
+    [3, 1, 2],
+    [6, 4, 5]
+  ],
+  [
+    [4, 3, 2],
+    [6, 5, 1],
+    [3, 2, 4]
+  ]
+];
+
+let grid = new Uint8Array(TOTAL_CELLS);
+let exposedList = [];
+let remainCount = 0;
+
+const idxOf = (x, y, z) => x + y * N + z * N2;
+const getCell = (x, y, z) => (x < 0 || x >= N || y < 0 || y >= N || z < 0 || z >= N) ? 0 : grid[idxOf(x, y, z)];
+
+function isExposedCoord(x, y, z) {
+  return (
+    getCell(x + 1, y, z) === 0 || getCell(x - 1, y, z) === 0 ||
+    getCell(x, y + 1, z) === 0 || getCell(x, y - 1, z) === 0 ||
+    getCell(x, y, z + 1) === 0 || getCell(x, y, z - 1) === 0
+  );
+}
+
+function isVisibleToPlayer(x, y, z, cosY, sinY, cosX, sinX) {
+  const dirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0],[0,-1,0],[0,1,0]];
+  for (let i = 0; i < 6; i++) {
+    const [dx, dy, dz] = dirs[i];
+    if (getCell(x + dx, y + dy, z + dz) !== 0) continue;
+    const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
+    if (nr.z > 0.35) return true;
+  }
+  return false;
+}
+
+function applyColumnGravity(x, z) {
+  let writeY = BOTTOM_Y;
+  for (let y = BOTTOM_Y; y >= 0; y--) {
+    const c = grid[idxOf(x, y, z)];
+    if (c !== 0) {
+      if (y !== writeY) {
+        grid[idxOf(x, writeY, z)] = c;
+        grid[idxOf(x, y, z)] = 0;
+      }
+      writeY--;
+    }
+  }
+}
+
+function rebuildExposedCache() {
+  const next = [];
+  for (let z = 0; z < N; z++) {
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const c = grid[idxOf(x, y, z)];
+        if (c !== 0 && isExposedCoord(x, y, z)) {
+          next.push({ x, y, z, c });
+        }
+      }
+    }
+  }
+  exposedList = next;
+}
+
+// === Web Audio API：音效 + 紓壓循環 BGM ===
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let lastSoundTime = 0;
+let bgmEnabled = false;
+let bgmTimer = null;
+let bgmStep = 0;
+const BGM_NOTES = [
+  261.63, 329.63, 392.00, 523.25,
+  293.66, 392.00, 440.00, 587.33,
+  220.00, 261.63, 329.63, 440.00,
+  261.63, 329.63, 392.00, 329.63
+];
+
+function playBgmNote() {
+  if (!bgmEnabled) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+  const freq = BGM_NOTES[bgmStep % BGM_NOTES.length];
+  bgmStep++;
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.032, now + 0.04);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.9);
+}
+
+function toggleBGM() {
+  bgmEnabled = !bgmEnabled;
+  const btn = document.getElementById('bgmBtn');
+  if (bgmEnabled) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    btn.textContent = 'BGM：開';
+    btn.classList.remove('off');
+    playBgmNote();
+    bgmTimer = setInterval(playBgmNote, 520);
+  } else {
+    btn.textContent = 'BGM：關';
+    btn.classList.add('off');
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+}
+
+function playSound(type) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+  if (type === 'collect' && now - lastSoundTime < 0.06) return;
+  if (type === 'collect') lastSoundTime = now;
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  if (type === 'collect') {
+    osc.type = 'sine';
+    const base = 460 + Math.random() * 280;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.38, now + 0.045);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.start(now); osc.stop(now + 0.07);
+  } else if (type === 'merge') {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, now + i * 0.04);
+      g.gain.setValueAtTime(0.08, now + i * 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.35);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now + i * 0.04); o.stop(now + i * 0.04 + 0.36);
+    });
+  } else if (type === 'tap') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(170, now + 0.05);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.start(now); osc.stop(now + 0.07);
+  }
+}
+
+let slots = Array(6).fill(null);
+let rescueLeft = 3;
+let tempSlotActive = false;
+let tempSlotUsed = false;
+let columns = [[], [], [], [], []];
+const rotX = -0.32;
+let rotY = 0;
+let gameOver = false;
+let beams = [];
+let slotNodes = [];
+
+const fxCanvas = document.getElementById('fxCanvas');
+const fxCtx = fxCanvas.getContext('2d');
+function resizeFx() {
+  fxCanvas.width = window.innerWidth;
+  fxCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeFx);
+resizeFx();
+
+function updateRescueBtn() {
+  const btn = document.getElementById('rescueBtn');
+  btn.textContent = tempSlotActive ? `救援中` : `救援 (${rescueLeft})`;
+  btn.disabled = rescueLeft <= 0 || tempSlotActive || gameOver;
+}
+
+function activateRescue() {
+  if (rescueLeft <= 0 || tempSlotActive || gameOver) return;
+  rescueLeft--;
+  tempSlotActive = true;
+  tempSlotUsed = false;
+  slots.push(null);
+  playSound('tap');
+  buildSlotNodes();
+  syncSlotsUI();
+  updateRescueBtn();
+}
+
+function checkCloseTempSlot() {
+  if (tempSlotActive && tempSlotUsed && slots.length === 7 && slots[6] === null) {
+    slots.pop();
+    tempSlotActive = false;
+    tempSlotUsed = false;
+    buildSlotNodes();
+    updateRescueBtn();
+    return true;
+  }
+  return false;
+}
+
+function buildSlotNodes() {
+  const slotsEl = document.getElementById('slots');
+  slotsEl.classList.toggle('has-temp', tempSlotActive);
+  slotsEl.innerHTML = '';
+  slotNodes = [];
+  for (let i = 0; i < slots.length; i++) {
+    const div = document.createElement('div');
+    div.id = `slot-${i}`;
+    div.className = 'slot' + (tempSlotActive && i === 6 ? ' temp-slot' : '');
+    slotsEl.appendChild(div);
+    slotNodes.push(div);
+  }
+}
+
+function initGame() {
+  grid.fill(0);
+  slots = Array(6).fill(null);
+  rescueLeft = 3;
+  tempSlotActive = false;
+  tempSlotUsed = false;
+  columns = [[], [], [], [], []];
+  beams = [];
+  gameOver = false;
+  remainCount = TOTAL_CELLS;
+  document.getElementById('modal').classList.remove('show');
+
+  const colorTotals = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (let z = 0; z < N; z++) {
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const isBlackLine =
+          x === LINE1 || x === LINE2 ||
+          y === LINE1 || y === LINE2 ||
+          z === LINE1 || z === LINE2;
+        let c;
+        if (isBlackLine) {
+          c = 7;
+        } else {
+          const bx = x < LINE1 ? 0 : (x < LINE2 ? 1 : 2);
+          const by = y < LINE1 ? 0 : (y < LINE2 ? 1 : 2);
+          const bz = z < LINE1 ? 0 : (z < LINE2 ? 1 : 2);
+          const baseColor = LAYER_COLOR_MAPS[by][bz][bx];
+
+          // 計算距離最外表面的深度（shell = 0 為最外層，越往裡越大）
+          const distEdge = Math.min(x, N - 1 - x, y, N - 1 - y, z, N - 1 - z);
+          const shell = distEdge === 0 ? 0 : (distEdge <= 3 ? 1 : (distEdge <= 7 ? 2 : 3));
+
+          // 內外層不同色：隨著 shell 往內深入，顏色做偏移切換
+          c = ((baseColor - 1 + shell * 2) % 6) + 1;
+        }
+        grid[idxOf(x, y, z)] = c;
+        colorTotals[c]++;
+      }
+    }
+  }
+  rebuildExposedCache();
+
+  const rawPool = [];
+  for (let c = 1; c <= 7; c++) {
+    let rem = colorTotals[c];
+    while (rem > 0) {
+      const minTake = c === 7 ? 160 : 100;
+      const maxTake = c === 7 ? 280 : 220;
+      const take = Math.min(rem, minTake + Math.floor(Math.random() * (maxTake - minTake + 1)));
+      rawPool.push({ colorId: c, count: take, tier: 0 });
+      rem -= take;
+    }
+  }
+  rawPool.sort(() => Math.random() - 0.5);
+  rawPool.forEach((item, i) => columns[i % 5].push(item));
+
+  buildSlotNodes();
+  syncSlotsUI();
+  renderPool();
+  updateRescueBtn();
+}
+
+function createJoystickEl(item) {
+  const wrap = document.createElement('div');
+  const tier = Math.min(3, item.tier || 0);
+  wrap.className = `joystick tier-${tier}`;
+  const info = COLORS[item.colorId];
+  const textColor = item.colorId === 6 || item.colorId === 3 ? '#222' : '#fff';
+  wrap.innerHTML = `
+    <div class="base"></div>
+    <div class="stick-orbit">
+      <div class="shaft" style="background:${info.hex}"></div>
+      <div class="knob" style="background:${info.hex}; color:${textColor}">${item.count}</div>
+    </div>
+  `;
+  return wrap;
+}
+
+function syncSlotsUI() {
+  document.getElementById('remainText').textContent = `剩餘：${remainCount.toLocaleString()}`;
+  for (let i = 0; i < slots.length; i++) {
+    const el = slotNodes[i];
+    if (!el) continue;
+    const s = slots[i];
+    el.classList.toggle('merging', !!(s && s.merging));
+    if (!s) {
+      if (el.firstChild) el.innerHTML = '';
+      el.dataset.sig = '';
+      continue;
+    }
+    const sig = `${s.colorId}-${s.tier || 0}`;
+    if (el.dataset.sig !== sig || !el.firstChild) {
+      el.innerHTML = '';
+      el.appendChild(createJoystickEl(s));
+      el.dataset.sig = sig;
+    }
+    const joy = el.firstChild;
+    joy.classList.toggle('spinning', !!s.spinning);
+    const knob = joy.querySelector('.knob');
+    if (knob && knob.textContent !== String(s.count)) {
+      knob.textContent = String(s.count);
+    }
+  }
+}
+
+function renderPool() {
+  const poolEl = document.getElementById('pool');
+  poolEl.innerHTML = '';
+  columns.forEach((col, colIdx) => {
+    const colEl = document.createElement('div');
+    colEl.className = 'pool-col';
+    for (let row = 0; row < 3; row++) {
+      const item = col[row];
+      if (!item) {
+        const div = document.createElement('div');
+        div.className = 'pool-item empty';
+        colEl.appendChild(div);
+      } else if (row === 0) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pool-item selectable';
+        btn.appendChild(createJoystickEl(item));
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          pickFromColumn(colIdx);
+        });
+        colEl.appendChild(btn);
+      } else {
+        const div = document.createElement('div');
+        div.className = 'pool-item locked';
+        div.appendChild(createJoystickEl(item));
+        colEl.appendChild(div);
+      }
+    }
+    poolEl.appendChild(colEl);
+  });
+}
+
+let pickLock = false;
+function pickFromColumn(colIdx) {
+  if (gameOver || pickLock) return;
+  const col = columns[colIdx];
+  if (!col.length) return;
+  const emptyIdx = slots.findIndex(s => s === null);
+  if (emptyIdx === -1) return;
+
+  pickLock = true;
+  playSound('tap');
+  const picked = col.shift();
+  slots[emptyIdx] = { ...picked, spinning: false, merging: false };
+
+  if (tempSlotActive && emptyIdx === 6) {
+    tempSlotUsed = true;
+  }
+
+  checkMerge();
+  checkCloseTempSlot();
+  syncSlotsUI();
+  renderPool();
+  setTimeout(() => { pickLock = false; }, 60);
+}
+
+function checkMerge() {
+  const byColor = {};
+  slots.forEach((s, idx) => {
+    if (!s) return;
+    if (!byColor[s.colorId]) byColor[s.colorId] = [];
+    byColor[s.colorId].push(idx);
+  });
+  for (const cid in byColor) {
+    if (byColor[cid].length >= 3) {
+      const [i1, i2, i3] = byColor[cid];
+      const maxTier = Math.max(slots[i1].tier || 0, slots[i2].tier || 0, slots[i3].tier || 0);
+      slots[i1] = {
+        colorId: Number(cid),
+        count: slots[i1].count + slots[i2].count + slots[i3].count,
+        tier: maxTier + 1,
+        spinning: false,
+        merging: true
+      };
+      slots[i2] = null;
+      slots[i3] = null;
+      playSound('merge');
+      setTimeout(() => {
+        if (slots[i1]) slots[i1].merging = false;
+        syncSlotsUI();
+      }, 450);
+    }
+  }
+}
+
+const canvas = document.getElementById('cubeCanvas');
+const ctx = canvas.getContext('2d');
+const halfN = (N - 1) / 2;
+
+function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
+  const x1 = x * cosY - z * sinY;
+  const z1 = x * sinY + z * cosY;
+  const y2 = y * cosX - z1 * sinX;
+  const z2 = y * sinX + z1 * cosX;
+  return { x: x1, y: y2, z: z2 };
+}
+
+function projectPoint(rx, ry, rz) {
+  const scale = 6.8;
+  const dist = 74;
+  const f = dist / (dist - rz);
+  return {
+    x: canvas.width / 2 + rx * scale * f,
+    y: canvas.height / 2 + ry * scale * f,
+    z: rz
+  };
+}
+
+function spawnBeam(wx, wy, wz, colorId, slotIdx) {
+  if (beams.length > 36) return;
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+  const rectC = canvas.getBoundingClientRect();
+  const r = rotatePoint(wx - halfN, wy - halfN, wz - halfN, cosY, sinY, cosX, sinX);
+  const p = projectPoint(r.x, r.y, r.z);
+  const sx = rectC.left + p.x * (rectC.width / canvas.width);
+  const sy = rectC.top + p.y * (rectC.height / canvas.height);
+
+  const slotEl = slotNodes[slotIdx];
+  if (!slotEl) return;
+  const rectS = slotEl.getBoundingClientRect();
+  beams.push({
+    sx, sy,
+    tx: rectS.left + rectS.width / 2,
+    ty: rectS.top + rectS.height / 2,
+    color: COLORS[colorId].hex,
+    t: 0
+  });
+}
+
+let absorbTick = 0;
+function runAbsorbStep() {
+  if (gameOver) return;
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+  let changed = false;
+  const touchedColumns = new Set();
+
+  for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
+    const s = slots[slotIdx];
+    if (!s || s.count <= 0) continue;
+    let absorbed = 0;
+
+    for (let i = exposedList.length - 1; i >= 0 && absorbed < 4 && s.count > 0; i--) {
+      const v = exposedList[i];
+      if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
+
+      const r = rotatePoint(v.x - halfN, v.y - halfN, v.z - halfN, cosY, sinY, cosX, sinX);
+      if (r.z > 3.5 && isVisibleToPlayer(v.x, v.y, v.z, cosY, sinY, cosX, sinX)) {
+        if (absorbed === 0) spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
+        grid[idxOf(v.x, v.y, v.z)] = 0;
+        touchedColumns.add(v.x + v.z * N);
+        remainCount--;
+        s.count--;
+        absorbed++;
+        changed = true;
+      }
+    }
+
+    if (absorbed > 0) {
+      s.spinning = true;
+      playSound('collect');
+      if (s.count <= 0) {
+        slots[slotIdx] = null;
+      }
+    } else if (s.spinning) {
+      s.spinning = false;
+      changed = true;
+    }
+  }
+
+  if (checkCloseTempSlot()) {
+    changed = true;
+  }
+
+  if (touchedColumns.size > 0) {
+    touchedColumns.forEach(code => {
+      const x = code % N;
+      const z = (code - x) / N;
+      applyColumnGravity(x, z);
+    });
+    rebuildExposedCache();
+  }
+
+  if (remainCount <= 0) {
+    gameOver = true;
+    playSound('merge');
+    updateRescueBtn();
+    document.getElementById('modalTitle').textContent = '萬格全數清空！';
+    document.getElementById('modalDesc').textContent = '你成功拆解了整座 12,167 格魔術方塊！';
+    document.getElementById('modal').classList.add('show');
+  }
+
+  if (changed) syncSlotsUI();
+}
+
+const CUBE_FACES = [
+  { verts: [[-0.5,-0.5, 0.5],[ 0.5,-0.5, 0.5],[ 0.5, 0.5, 0.5],[-0.5, 0.5, 0.5]], shade: 1.00, dir: [ 0, 0, 1] },
+  { verts: [[ 0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5, 0.5,-0.5],[ 0.5, 0.5,-0.5]], shade: 0.72, dir: [ 0, 0,-1] },
+  { verts: [[-0.5,-0.5,-0.5],[-0.5,-0.5, 0.5],[-0.5, 0.5, 0.5],[-0.5, 0.5,-0.5]], shade: 0.82, dir: [-1, 0, 0] },
+  { verts: [[ 0.5,-0.5, 0.5],[ 0.5,-0.5,-0.5],[ 0.5, 0.5,-0.5],[ 0.5, 0.5, 0.5]], shade: 0.88, dir: [ 1, 0, 0] },
+  { verts: [[-0.5,-0.5,-0.5],[ 0.5,-0.5,-0.5],[ 0.5,-0.5, 0.5],[-0.5,-0.5, 0.5]], shade: 1.12, dir: [ 0,-1, 0] },
+  { verts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], shade: 0.62, dir: [ 0, 1, 0] }
+];
+
+function drawScene() {
+  absorbTick++;
+  if (absorbTick % 6 === 0) runAbsorbStep();
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  rotY += 0.013;
+
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+  const facesToDraw = [];
+  for (let i = 0; i < exposedList.length; i++) {
+    const v = exposedList[i];
+    const baseRgb = COLORS[v.c].rgb;
+    const vx0 = v.x - halfN, vy0 = v.y - halfN, vz0 = v.z - halfN;
+
+    for (let fIdx = 0; fIdx < 6; fIdx++) {
+      const f = CUBE_FACES[fIdx];
+      const d = f.dir;
+      if (getCell(v.x + d[0], v.y + d[1], v.z + d[2]) !== 0) continue;
+
+      const nr = rotatePoint(d[0], d[1], d[2], cosY, sinY, cosX, sinX);
+      if (nr.z <= 0) continue;
+
+      const pts = new Array(4);
+      let avgZ = 0;
+      for (let k = 0; k < 4; k++) {
+        const vt = f.verts[k];
+        const r = rotatePoint(vx0 + vt[0], vy0 + vt[1], vz0 + vt[2], cosY, sinY, cosX, sinX);
+        const p = projectPoint(r.x, r.y, r.z);
+        pts[k] = p;
+        avgZ += p.z;
+      }
+      facesToDraw.push({ pts, avgZ, shade: f.shade, baseRgb, isBlack: v.c === 7 });
+    }
+  }
+
+  facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
+
+  ctx.lineWidth = 0.65;
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < facesToDraw.length; i++) {
+    const f = facesToDraw[i];
+    const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
+    const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
+    const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.strokeStyle = f.isBlack ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(f.pts[0].x, f.pts[0].y);
+    ctx.lineTo(f.pts[1].x, f.pts[1].y);
+    ctx.lineTo(f.pts[2].x, f.pts[2].y);
+    ctx.lineTo(f.pts[3].x, f.pts[3].y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const bm = beams[i];
+    bm.t += 0.1;
+    if (bm.t >= 1) { beams.splice(i, 1); continue; }
+    const cx = (bm.sx + bm.tx) / 2;
+    const cy = (bm.sy + bm.ty) / 2 - 42;
+    fxCtx.save();
+    fxCtx.globalAlpha = 1 - bm.t * 0.85;
+    fxCtx.strokeStyle = bm.color;
+    fxCtx.lineWidth = 4 * (1 - bm.t * 0.45);
+    fxCtx.lineCap = 'round';
+    fxCtx.beginPath();
+    fxCtx.moveTo(bm.sx, bm.sy);
+    fxCtx.quadraticCurveTo(cx, cy, bm.tx, bm.ty);
+    fxCtx.stroke();
+
+    const u = 1 - bm.t;
+    const px = u * u * bm.sx + 2 * u * bm.t * cx + bm.t * bm.t * bm.tx;
+    const py = u * u * bm.sy + 2 * u * bm.t * cy + bm.t * bm.t * bm.ty;
+    fxCtx.fillStyle = '#fff';
+    fxCtx.shadowColor = bm.color;
+    fxCtx.shadowBlur = 10;
+    fxCtx.beginPath();
+    fxCtx.arc(px, py, 5, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.restore();
+  }
+
+  requestAnimationFrame(drawScene);
+}
+
+initGame();
+drawScene();
+</script>
+</body>
+</html>
