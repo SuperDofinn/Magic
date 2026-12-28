@@ -722,4 +722,281 @@ function renderPool() {
         btn.appendChild(createJoystickEl(item));
         btn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-    
+              pickFromColumn(colIdx);
+        });
+        colEl.appendChild(btn);
+      } else {
+        const div = document.createElement('div');
+        div.className = 'pool-item locked';
+        div.appendChild(createJoystickEl(item));
+        colEl.appendChild(div);
+      }
+    }
+    poolEl.appendChild(colEl);
+  });
+}
+
+let pickLock = false;
+function pickFromColumn(colIdx) {
+  if (gameOver || pickLock) return;
+  const col = columns[colIdx];
+  if (!col.length) return;
+  const emptyIdx = slots.findIndex(s => s === null);
+  if (emptyIdx === -1) return;
+
+  pickLock = true;
+  playSound('tap');
+  const picked = col.shift();
+  slots[emptyIdx] = { ...picked, spinning: false, merging: false };
+
+  if (tempSlotActive && emptyIdx === 6) {
+    tempSlotUsed = true;
+  }
+
+  checkMerge();
+  checkCloseTempSlot();
+  syncSlotsUI();
+  renderPool();
+  setTimeout(() => { pickLock = false; }, 60);
+}
+
+function checkMerge() {
+  const byColor = {};
+  slots.forEach((s, idx) => {
+    if (!s) return;
+    if (!byColor[s.colorId]) byColor[s.colorId] = [];
+    byColor[s.colorId].push(idx);
+  });
+  for (const cid in byColor) {
+    if (byColor[cid].length >= 3) {
+      const [i1, i2, i3] = byColor[cid];
+      const maxTier = Math.max(slots[i1].tier || 0, slots[i2].tier || 0, slots[i3].tier || 0);
+      slots[i1] = {
+        colorId: Number(cid),
+        count: slots[i1].count + slots[i2].count + slots[i3].count,
+        tier: maxTier + 1,
+        spinning: false,
+        merging: true
+      };
+      slots[i2] = null;
+      slots[i3] = null;
+      playSound('merge');
+      setTimeout(() => {
+        if (slots[i1]) slots[i1].merging = false;
+        syncSlotsUI();
+      }, 450);
+    }
+  }
+}
+
+const canvas = document.getElementById('cubeCanvas');
+const ctx = canvas.getContext('2d');
+const halfN = (N - 1) / 2;
+
+function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
+  const x1 = x * cosY - z * sinY;
+  const z1 = x * sinY + z * cosY;
+  const y2 = y * cosX - z1 * sinX;
+  const z2 = y * sinX + z1 * cosX;
+  return { x: x1, y: y2, z: z2 };
+}
+
+function projectPoint(rx, ry, rz) {
+  const scale = 6.8;
+  const dist = 74;
+  const f = dist / (dist - rz);
+  return {
+    x: canvas.width / 2 + rx * scale * f,
+    y: canvas.height / 2 + ry * scale * f,
+    z: rz
+  };
+}
+
+function spawnBeam(wx, wy, wz, colorId, slotIdx) {
+  if (beams.length > 36) return;
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+  const rectC = canvas.getBoundingClientRect();
+  const r = rotatePoint(wx - halfN, wy - halfN, wz - halfN, cosY, sinY, cosX, sinX);
+  const p = projectPoint(r.x, r.y, r.z);
+  const sx = rectC.left + p.x * (rectC.width / canvas.width);
+  const sy = rectC.top + p.y * (rectC.height / canvas.height);
+
+  const slotEl = slotNodes[slotIdx];
+  if (!slotEl) return;
+  const rectS = slotEl.getBoundingClientRect();
+  beams.push({
+    sx, sy,
+    tx: rectS.left + rectS.width / 2,
+    ty: rectS.top + rectS.height / 2,
+    color: COLORS[colorId].hex,
+    t: 0
+  });
+}
+
+let absorbTick = 0;
+function runAbsorbStep() {
+  if (gameOver) return;
+  let changed = false;
+  const touchedColumns = new Set();
+
+  for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
+    const s = slots[slotIdx];
+    if (!s || s.count <= 0) continue;
+    let absorbed = 0;
+
+    // 只要位於最底部 (v.y === BOTTOM_Y) 且為外露方塊 (exposedList)，就能順暢吸附不卡死角
+    for (let i = exposedList.length - 1; i >= 0 && absorbed < 4 && s.count > 0; i--) {
+      const v = exposedList[i];
+      if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
+
+      if (absorbed === 0) spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
+      grid[idxOf(v.x, v.y, v.z)] = 0;
+      touchedColumns.add(v.x + v.z * N);
+      remainCount--;
+      s.count--;
+      absorbed++;
+      changed = true;
+    }
+
+    if (absorbed > 0) {
+      s.spinning = true;
+      playSound('collect');
+      if (s.count <= 0) {
+        slots[slotIdx] = null;
+      }
+    } else if (s.spinning) {
+      s.spinning = false;
+      changed = true;
+    }
+  }
+
+  if (checkCloseTempSlot()) {
+    changed = true;
+  }
+
+  if (touchedColumns.size > 0) {
+    touchedColumns.forEach(code => {
+      const x = code % N;
+      const z = (code - x) / N;
+      applyColumnGravity(x, z);
+    });
+    rebuildExposedCache();
+  }
+
+  if (remainCount <= 0) {
+    gameOver = true;
+    playSound('merge');
+    updateRescueBtn();
+    document.getElementById('modalTitle').textContent = '萬格全數清空！';
+    document.getElementById('modalDesc').textContent = '你成功拆解了整座 12,167 格魔術方塊！';
+    document.getElementById('modal').classList.add('show');
+  }
+
+  if (changed) syncSlotsUI();
+}
+
+const CUBE_FACES = [
+  { verts: [[-0.5,-0.5, 0.5],[ 0.5,-0.5, 0.5],[ 0.5, 0.5, 0.5],[-0.5, 0.5, 0.5]], shade: 1.00, dir: [ 0, 0, 1] },
+  { verts: [[ 0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5, 0.5,-0.5],[ 0.5, 0.5,-0.5]], shade: 0.72, dir: [ 0, 0,-1] },
+  { verts: [[-0.5,-0.5,-0.5],[-0.5,-0.5, 0.5],[-0.5, 0.5, 0.5],[-0.5, 0.5,-0.5]], shade: 0.82, dir: [-1, 0, 0] },
+  { verts: [[ 0.5,-0.5, 0.5],[ 0.5,-0.5,-0.5],[ 0.5, 0.5,-0.5],[ 0.5, 0.5, 0.5]], shade: 0.88, dir: [ 1, 0, 0] },
+  { verts: [[-0.5,-0.5,-0.5],[ 0.5,-0.5,-0.5],[ 0.5,-0.5, 0.5],[-0.5,-0.5, 0.5]], shade: 1.12, dir: [ 0,-1, 0] },
+  { verts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], shade: 0.62, dir: [ 0, 1, 0] }
+];
+
+function drawScene() {
+  absorbTick++;
+  if (absorbTick % 6 === 0) runAbsorbStep();
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  rotY += 0.013;
+
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+  const facesToDraw = [];
+  for (let i = 0; i < exposedList.length; i++) {
+    const v = exposedList[i];
+    const baseRgb = COLORS[v.c].rgb;
+    const vx0 = v.x - halfN, vy0 = v.y - halfN, vz0 = v.z - halfN;
+
+    for (let fIdx = 0; fIdx < 6; fIdx++) {
+      const f = CUBE_FACES[fIdx];
+      const d = f.dir;
+      if (getCell(v.x + d[0], v.y + d[1], v.z + d[2]) !== 0) continue;
+
+      const nr = rotatePoint(d[0], d[1], d[2], cosY, sinY, cosX, sinX);
+      if (nr.z <= 0) continue;
+
+      const pts = new Array(4);
+      let avgZ = 0;
+      for (let k = 0; k < 4; k++) {
+        const vt = f.verts[k];
+        const r = rotatePoint(vx0 + vt[0], vy0 + vt[1], vz0 + vt[2], cosY, sinY, cosX, sinX);
+        const p = projectPoint(r.x, r.y, r.z);
+        pts[k] = p;
+        avgZ += p.z;
+      }
+      facesToDraw.push({ pts, avgZ, shade: f.shade, baseRgb, isBlack: v.c === 7 });
+    }
+  }
+
+  facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
+
+  ctx.lineWidth = 0.65;
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < facesToDraw.length; i++) {
+    const f = facesToDraw[i];
+    const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
+    const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
+    const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.strokeStyle = f.isBlack ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(f.pts[0].x, f.pts[0].y);
+    ctx.lineTo(f.pts[1].x, f.pts[1].y);
+    ctx.lineTo(f.pts[2].x, f.pts[2].y);
+    ctx.lineTo(f.pts[3].x, f.pts[3].y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const bm = beams[i];
+    bm.t += 0.1;
+    if (bm.t >= 1) { beams.splice(i, 1); continue; }
+    const cx = (bm.sx + bm.tx) / 2;
+    const cy = (bm.sy + bm.ty) / 2 - 42;
+    fxCtx.save();
+    fxCtx.globalAlpha = 1 - bm.t * 0.85;
+    fxCtx.strokeStyle = bm.color;
+    fxCtx.lineWidth = 4 * (1 - bm.t * 0.45);
+    fxCtx.lineCap = 'round';
+    fxCtx.beginPath();
+    fxCtx.moveTo(bm.sx, bm.sy);
+    fxCtx.quadraticCurveTo(cx, cy, bm.tx, bm.ty);
+    fxCtx.stroke();
+
+    const u = 1 - bm.t;
+    const px = u * u * bm.sx + 2 * u * bm.t * cx + bm.t * bm.t * bm.tx;
+    const py = u * u * bm.sy + 2 * u * bm.t * cy + bm.t * bm.t * bm.ty;
+    fxCtx.fillStyle = '#fff';
+    fxCtx.shadowColor = bm.color;
+    fxCtx.shadowBlur = 10;
+    fxCtx.beginPath();
+    fxCtx.arc(px, py, 5, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.restore();
+  }
+
+  requestAnimationFrame(drawScene);
+}
+
+initGame();
+drawScene();
+</script>
+</body>
+</html>
