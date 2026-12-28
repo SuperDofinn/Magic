@@ -47,33 +47,43 @@
     align-items: center;
     color: #fff;
     font-weight: 700;
-    gap: 5px;
+    gap: 4px;
     z-index: 10;
     flex-shrink: 0;
   }
   .badge {
     background: rgba(255,255,255,0.25);
     backdrop-filter: blur(6px);
-    padding: 5px 9px;
+    padding: 5px 8px;
     border-radius: 20px;
-    font-size: 12px;
+    font-size: 11px;
     text-shadow: 0 1px 3px rgba(0,0,0,0.2);
     white-space: nowrap;
   }
-  .btn-group { display: flex; gap: 5px; }
+  .btn-group { display: flex; gap: 4px; }
   .btn {
     background: rgba(255,255,255,0.32);
     border: none;
     color: #fff;
     font-weight: 700;
-    padding: 5px 9px;
+    padding: 5px 8px;
     border-radius: 20px;
     cursor: pointer;
-    font-size: 12px;
+    font-size: 11px;
     white-space: nowrap;
     box-shadow: 0 2px 6px rgba(0,0,0,0.12);
   }
   .btn:active { transform: scale(0.95); }
+  .btn-shuffle {
+    background: linear-gradient(135deg, #70a1ff, #1e90ff);
+    color: #fff;
+  }
+  .btn-shuffle:disabled {
+    background: rgba(255,255,255,0.2);
+    color: rgba(255,255,255,0.55);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
   .btn-rescue {
     background: linear-gradient(135deg, #ffd32a, #ff9f43);
     color: #222;
@@ -88,7 +98,6 @@
     background: rgba(0,0,0,0.25);
     color: rgba(255,255,255,0.75);
   }
-  /* 主角 3D 魔術方塊區域：佔畫面近 1/2 */
   #stage {
     position: relative;
     width: 100%;
@@ -354,6 +363,7 @@
   <div class="badge" id="remainText">剩餘：12,167</div>
   <div class="btn-group">
     <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM：關</button>
+    <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌</button>
     <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援 (3)</button>
     <button class="btn" onclick="initGame()">重玩</button>
   </div>
@@ -370,7 +380,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.10</div>
+<div class="version-tag">v1.0.11</div>
 
 <div class="modal" id="modal">
   <div class="modal-box">
@@ -536,7 +546,7 @@ function playSound(type) {
 
 let slots = Array(6).fill(null);
 let rescueLeft = 3;
-let tempSlotUsedFlags = []; // 記錄每個暫時格（索引對應 slots.length - 7）是否已被使用過
+let tempSlotUsedFlags = [];
 let columns = [[], [], [], [], []];
 const rotX = -0.32;
 let rotY = 0;
@@ -592,13 +602,39 @@ function spawnMergeFx(slotIdx, colorHex) {
   }
 }
 
+function updateShuffleBtn() {
+  const btn = document.getElementById('shuffleBtn');
+  const totalInPool = columns.reduce((sum, col) => sum + col.length, 0);
+  btn.disabled = totalInPool <= 1 || gameOver;
+}
+
+// 場上候補區蘑菇頭洗牌功能
+function shufflePool() {
+  if (gameOver) return;
+  const all = [];
+  columns.forEach(col => {
+    while (col.length > 0) all.push(col.shift());
+  });
+  if (all.length <= 1) return;
+
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  all.forEach((item, i) => columns[i % 5].push(item));
+
+  stuckSteps = 0;
+  deadlockWarned = false;
+  playSound('tap');
+  renderPool();
+}
+
 function updateRescueBtn() {
   const btn = document.getElementById('rescueBtn');
   btn.textContent = `救援 (${rescueLeft})`;
   btn.disabled = rescueLeft <= 0 || gameOver;
 }
 
-// 支援連續救援：6 -> 7 -> 8 -> 9 格疊加
 function activateRescue() {
   if (rescueLeft <= 0 || gameOver) return;
   rescueLeft--;
@@ -617,7 +653,6 @@ function checkCloseTempSlots() {
   if (slots.length <= 6) return false;
   let closedAny = false;
 
-  // 若前面有空位、且暫時格有搖桿，自動往前遞補
   for (let i = 6; i < slots.length; i++) {
     if (slots[i] !== null) {
       const frontEmpty = slots.slice(0, i).findIndex(s => s === null);
@@ -629,7 +664,6 @@ function checkCloseTempSlots() {
     }
   }
 
-  // 從最右邊開始收回「已使用過且目前為空」的暫時格
   while (slots.length > 6) {
     const lastIdx = slots.length - 1;
     const flagIdx = lastIdx - 6;
@@ -834,6 +868,7 @@ function renderPool() {
     }
     poolEl.appendChild(colEl);
   });
+  updateShuffleBtn();
 }
 
 let pickLock = false;
@@ -1051,6 +1086,7 @@ function runAbsorbStep() {
     gameOver = true;
     playSound('merge');
     updateRescueBtn();
+    updateShuffleBtn();
     document.getElementById('modalTitle').textContent = '萬格全數清空！';
     document.getElementById('modalDesc').textContent = '你成功拆解了整座 12,167 格魔術方塊！';
     document.getElementById('modalReplayBtn').textContent = '再玩一次';
