@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-<title>萬格 3D 魔術方塊 - 內外分層異色版</title>
+<title>萬格 3D 魔術方塊 - 多關卡版</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
   body {
@@ -66,7 +66,7 @@
     border: none;
     color: #fff;
     font-weight: 700;
-    padding: 5px 8px;
+    padding: 5px 7px;
     border-radius: 20px;
     cursor: pointer;
     font-size: 11px;
@@ -74,11 +74,15 @@
     box-shadow: 0 2px 6px rgba(0,0,0,0.12);
   }
   .btn:active { transform: scale(0.95); }
+  .btn-level {
+    background: linear-gradient(135deg, #a29bfe, #6c5ce7);
+    color: #fff;
+  }
   .btn-shuffle {
     background: linear-gradient(135deg, #70a1ff, #1e90ff);
     color: #fff;
   }
-  .btn-shuffle:disabled {
+  .btn-shuffle:disabled, .btn-rescue:disabled {
     background: rgba(255,255,255,0.2);
     color: rgba(255,255,255,0.55);
     cursor: not-allowed;
@@ -87,12 +91,6 @@
   .btn-rescue {
     background: linear-gradient(135deg, #ffd32a, #ff9f43);
     color: #222;
-  }
-  .btn-rescue:disabled {
-    background: rgba(255,255,255,0.2);
-    color: rgba(255,255,255,0.55);
-    cursor: not-allowed;
-    box-shadow: none;
   }
   .btn-bgm.off {
     background: rgba(0,0,0,0.25);
@@ -327,13 +325,14 @@
   .modal-box {
     background: #fff;
     border-radius: 22px;
-    padding: 24px 28px;
+    padding: 22px 24px;
     text-align: center;
-    max-width: 310px;
+    width: 90%;
+    max-width: 320px;
     box-shadow: 0 12px 32px rgba(0,0,0,0.3);
   }
   .modal-box h2 { margin: 0 0 8px; color: #e67e22; }
-  .modal-box p { margin: 0 0 18px; color: #555; font-size: 14px; line-height: 1.5; }
+  .modal-box p { margin: 0 0 16px; color: #555; font-size: 14px; line-height: 1.5; }
   .modal-box .modal-actions { display: flex; gap: 10px; justify-content: center; }
   .modal-box button {
     background: #ff7f50;
@@ -353,6 +352,30 @@
     background: linear-gradient(135deg, #ffd32a, #ff9f43);
     color: #222;
   }
+  .level-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .level-card {
+    background: #f5f6fa;
+    border: 2px solid transparent;
+    color: #2f3542;
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .level-card.active {
+    background: #fff3d6;
+    border-color: #ff9f43;
+    color: #d35400;
+  }
 </style>
 </head>
 <body>
@@ -362,9 +385,10 @@
 <div class="top-bar">
   <div class="badge" id="remainText">剩餘：12,167</div>
   <div class="btn-group">
-    <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM：關</button>
-    <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌 (3)</button>
-    <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援 (3)</button>
+    <button class="btn btn-level" onclick="openLevelModal()">關卡</button>
+    <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM</button>
+    <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌(3)</button>
+    <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援(3)</button>
     <button class="btn" onclick="initGame()">重玩</button>
   </div>
 </div>
@@ -376,12 +400,22 @@
 <div class="slots-wrap" id="slots"></div>
 
 <div class="pool-wrap">
-  <div class="pool-label">▼ 僅第一排亮框發光可點擊（下方 3 排皆清晰顯示顏色）</div>
+  <div class="pool-label" id="poolLabel">▼ 關卡：經典魔方（僅第一排可點擊）</div>
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.12</div>
+<div class="version-tag">v1.1.0</div>
 
+<!-- 關卡選擇視窗 -->
+<div class="modal" id="levelModal">
+  <div class="modal-box">
+    <h2>選擇關卡</h2>
+    <div class="level-list" id="levelList"></div>
+    <button class="secondary" onclick="closeLevelModal()">返回遊戲</button>
+  </div>
+</div>
+
+<!-- 結算 / 卡住提示視窗 -->
 <div class="modal" id="modal">
   <div class="modal-box">
     <h2 id="modalTitle">過關！</h2>
@@ -401,16 +435,97 @@ const BOTTOM_Y = N - 1;
 const LINE1 = 7;
 const LINE2 = 15;
 
-const COLORS = [
-  null,
-  { id: 1, name: 'red',    hex: '#e52521', rgb: [229, 37, 33] },
-  { id: 2, name: 'blue',   hex: '#1e90ff', rgb: [30, 144, 255] },
-  { id: 3, name: 'yellow', hex: '#ffd32a', rgb: [255, 211, 42] },
-  { id: 4, name: 'green',  hex: '#2ed573', rgb: [46, 213, 115] },
-  { id: 5, name: 'orange', hex: '#ff7f50', rgb: [255, 127, 80] },
-  { id: 6, name: 'white',  hex: '#f5f6fa', rgb: [245, 246, 250] },
-  { id: 7, name: 'black',  hex: '#1e1e24', rgb: [30, 30, 36] }
+// 關卡與專屬配色設定
+const LEVELS = [
+  {
+    id: 0,
+    name: '經典魔方',
+    tag: '12,167 格',
+    bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
+    blackBoost: 1.8,
+    colors: [
+      null,
+      { id: 1, hex: '#e52521', rgb: [229, 37, 33],   darkText: false },
+      { id: 2, hex: '#1e90ff', rgb: [30, 144, 255],  darkText: false },
+      { id: 3, hex: '#ffd32a', rgb: [255, 211, 42],  darkText: true  },
+      { id: 4, hex: '#2ed573', rgb: [46, 213, 115],  darkText: false },
+      { id: 5, hex: '#ff7f50', rgb: [255, 127, 80],  darkText: false },
+      { id: 6, hex: '#f5f6fa', rgb: [245, 246, 250], darkText: true  },
+      { id: 7, hex: '#1e1e24', rgb: [30, 30, 36],    darkText: false }
+    ]
+  },
+  {
+    id: 1,
+    name: '冰雪皇宮',
+    tag: '藍調城堡',
+    bg: 'linear-gradient(135deg, #74b9ff 0%, #0984e3 55%, #192a56 100%)',
+    blackBoost: 1.3,
+    colors: [
+      null,
+      { id: 1, hex: '#9be7ff', rgb: [155, 231, 255], darkText: true  }, // 冰晶藍
+      { id: 2, hex: '#1e90ff', rgb: [30, 144, 255],  darkText: false }, // 湛藍
+      { id: 3, hex: '#f0f8ff', rgb: [240, 248, 255], darkText: true  }, // 雪白
+      { id: 4, hex: '#00cec9', rgb: [0, 206, 201],   darkText: true  }, // 青藍
+      { id: 5, hex: '#3c40c6', rgb: [60, 64, 198],   darkText: false }, // 靛藍
+      { id: 6, hex: '#b2bec3', rgb: [178, 190, 195], darkText: true  }, // 銀灰藍
+      { id: 7, hex: '#192a56', rgb: [25, 42, 86],    darkText: false }  // 午夜深藍
+    ]
+  },
+  {
+    id: 2,
+    name: '森林長老樹',
+    tag: '巨樹造型',
+    bg: 'linear-gradient(135deg, #a8e063 0%, #56ab2f 55%, #2e6b21 100%)',
+    blackBoost: 1.2,
+    colors: [
+      null,
+      { id: 1, hex: '#5d4037', rgb: [93, 64, 55],    darkText: false }, // 深樹皮
+      { id: 2, hex: '#8d6e63', rgb: [141, 110, 99],  darkText: false }, // 淺樹幹
+      { id: 3, hex: '#2ecc71', rgb: [46, 204, 113],  darkText: false }, // 翠綠葉
+      { id: 4, hex: '#b8e994', rgb: [184, 233, 148], darkText: true  }, // 嫩芽綠
+      { id: 5, hex: '#1e8449', rgb: [30, 132, 73],   darkText: false }, // 森林深綠
+      { id: 6, hex: '#f1c40f', rgb: [241, 196, 15],  darkText: true  }, // 琥珀眼
+      { id: 7, hex: '#1b2631', rgb: [27, 38, 49],    darkText: false }  // 暗苔黑
+    ]
+  },
+  {
+    id: 3,
+    name: '懷舊課桌椅',
+    tag: '教室家具',
+    bg: 'linear-gradient(135deg, #ffeaa7 0%, #fab1a0 55%, #e17055 100%)',
+    blackBoost: 1.0,
+    colors: [
+      null,
+      { id: 1, hex: '#deb887', rgb: [222, 184, 135], darkText: true  }, // 原木桌面
+      { id: 2, hex: '#8b5a2b', rgb: [139, 90, 43],   darkText: false }, // 深木邊
+      { id: 3, hex: '#7f8c8d', rgb: [127, 140, 141], darkText: false }, // 鐵灰管
+      { id: 4, hex: '#2c3e50', rgb: [44, 62, 80],    darkText: false }, // 深鋼藍
+      { id: 5, hex: '#e74c3c', rgb: [231, 76, 60],   darkText: false }, // 課本紅
+      { id: 6, hex: '#ecf0f1', rgb: [236, 240, 241], darkText: true  }, // 筆記白
+      { id: 7, hex: '#3498db', rgb: [52, 152, 219],  darkText: false }  // 椅面藍
+    ]
+  },
+  {
+    id: 4,
+    name: '方塊海綿寶寶',
+    tag: '比奇堡',
+    bg: 'linear-gradient(135deg, #48dbfb 0%, #0abde3 55%, #2e86de 100%)',
+    blackBoost: 1.2,
+    colors: [
+      null,
+      { id: 1, hex: '#ffe135', rgb: [255, 225, 53],  darkText: true  }, // 海綿黃
+      { id: 2, hex: '#6f4e37', rgb: [111, 78, 55],   darkText: false }, // 褲子棕
+      { id: 3, hex: '#f8f9fa', rgb: [248, 249, 250], darkText: true  }, // 襯衫白
+      { id: 4, hex: '#e52521', rgb: [229, 37, 33],   darkText: false }, // 領帶紅
+      { id: 5, hex: '#1e90ff', rgb: [30, 144, 255],  darkText: false }, // 眼睛藍
+      { id: 6, hex: '#f39c12', rgb: [243, 156, 18],  darkText: true  }, // 氣孔橘
+      { id: 7, hex: '#1e1e24', rgb: [30, 30, 36],    darkText: false }  // 皮鞋黑
+    ]
+  }
 ];
+
+let currentLevel = 0;
+let COLORS = LEVELS[0].colors;
 
 const LAYER_COLOR_MAPS = [
   [[1, 2, 3], [4, 5, 6], [2, 3, 1]],
@@ -424,6 +539,138 @@ let remainCount = 0;
 
 const idxOf = (x, y, z) => x + y * N + z * N2;
 const getCell = (x, y, z) => (x < 0 || x >= N || y < 0 || y >= N || z < 0 || z >= N) ? 0 : grid[idxOf(x, y, z)];
+const setCell = (x, y, z, c) => {
+  if (x >= 0 && x < N && y >= 0 && y < N && z >= 0 && z < N) grid[idxOf(x, y, z)] = c;
+};
+const fillBox = (x0, x1, y0, y1, z0, z1, c) => {
+  for (let z = z0; z <= z1; z++) {
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) setCell(x, y, z, c);
+    }
+  }
+};
+
+function buildLevelGrid(lvl) {
+  grid.fill(0);
+  if (lvl === 0) {
+    for (let z = 0; z < N; z++) {
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const isBlackLine =
+            x === LINE1 || x === LINE2 ||
+            y === LINE1 || y === LINE2 ||
+            z === LINE1 || z === LINE2;
+          let c;
+          if (isBlackLine) {
+            c = 7;
+          } else {
+            const bx = x < LINE1 ? 0 : (x < LINE2 ? 1 : 2);
+            const by = y < LINE1 ? 0 : (y < LINE2 ? 1 : 2);
+            const bz = z < LINE1 ? 0 : (z < LINE2 ? 1 : 2);
+            const baseColor = LAYER_COLOR_MAPS[by][bz][bx];
+            const distEdge = Math.min(x, N - 1 - x, y, N - 1 - y, z, N - 1 - z);
+            const shell = distEdge === 0 ? 0 : (distEdge <= 3 ? 1 : (distEdge <= 7 ? 2 : 3));
+            c = ((baseColor - 1 + shell * 2) % 6) + 1;
+          }
+          grid[idxOf(x, y, z)] = c;
+        }
+      }
+    }
+  } else if (lvl === 1) {
+    // 冰雪皇宮（藍色系艾莎城堡）
+    fillBox(2, 20, 17, 22, 2, 20, 2); // 城基平台
+    fillBox(3, 19, 13, 16, 3, 19, 1); // 主城牆
+    fillBox(3, 19, 12, 12, 3, 19, 3); // 雪白邊飾
+    // 四角高塔
+    const corners = [[2,2],[2,17],[17,2],[17,17]];
+    corners.forEach(([cx, cz]) => {
+      fillBox(cx, cx+3, 7, 16, cz, cz+3, 5);
+      fillBox(cx, cx+3, 6, 6, cz, cz+3, 3);
+      fillBox(cx+1, cx+2, 4, 5, cz+1, cz+2, 4);
+      setCell(cx+1, 3, cz+1, 1);
+      setCell(cx+2, 3, cz+2, 1);
+    });
+    // 中央主塔與尖頂
+    fillBox(7, 15, 7, 16, 7, 15, 2);
+    fillBox(8, 14, 4, 6, 8, 14, 1);
+    fillBox(9, 13, 2, 3, 9, 13, 4);
+    fillBox(10, 12, 1, 1, 10, 12, 3);
+    setCell(11, 0, 11, 3);
+    // 冰晶拱門
+    fillBox(9, 13, 15, 22, 19, 20, 7);
+    fillBox(10, 12, 16, 22, 19, 20, 6);
+    fillBox(8, 14, 14, 14, 19, 20, 3);
+  } else if (lvl === 2) {
+    // 森林長老樹（薩爾達德庫樹風格）
+    fillBox(7, 15, 11, 22, 7, 15, 2); // 樹幹核心
+    fillBox(6, 16, 19, 22, 6, 16, 1); // 盤根底部
+    fillBox(3, 19, 21, 22, 9, 13, 1);
+    fillBox(9, 13, 21, 22, 3, 19, 1);
+    // 長老臉部（正面 z=15..16）
+    fillBox(8, 10, 13, 14, 15, 16, 6); // 左眼
+    fillBox(12, 14, 13, 14, 15, 16, 6); // 右眼
+    setCell(9, 13, 16, 7); setCell(13, 13, 16, 7);
+    fillBox(10, 12, 15, 17, 15, 17, 1); // 鼻子
+    fillBox(9, 13, 19, 20, 15, 16, 7); // 大嘴洞
+    // 圓潤多層樹冠
+    fillBox(4, 18, 5, 10, 4, 18, 5);
+    fillBox(2, 20, 7, 9, 5, 17, 3);
+    fillBox(5, 17, 7, 9, 2, 20, 3);
+    fillBox(5, 17, 2, 4, 5, 17, 3);
+    fillBox(7, 15, 0, 1, 7, 15, 4);
+    fillBox(4, 18, 6, 6, 4, 18, 4);
+  } else if (lvl === 3) {
+    // 懷舊課桌椅
+    // 課桌 (z: 3..12)
+    fillBox(2, 20, 9, 10, 3, 12, 1); // 原木桌面
+    fillBox(2, 20, 10, 10, 3, 3, 2); // 木邊
+    fillBox(2, 20, 10, 10, 12, 12, 2);
+    fillBox(4, 18, 11, 13, 4, 11, 4); // 抽屜鐵箱
+    fillBox(3, 4, 11, 22, 4, 5, 3); // 桌腳
+    fillBox(18, 19, 11, 22, 4, 5, 3);
+    fillBox(3, 4, 11, 22, 10, 11, 3);
+    fillBox(18, 19, 11, 22, 10, 11, 3);
+    // 桌面上的課本與筆記本
+    fillBox(5, 11, 7, 8, 5, 9, 5);
+    fillBox(13, 18, 8, 8, 6, 10, 6);
+    // 椅子 (z: 14..20)
+    fillBox(6, 16, 14, 15, 14, 20, 7); // 藍色椅面
+    fillBox(6, 16, 6, 10, 19, 20, 7); // 椅背
+    fillBox(6, 7, 10, 22, 19, 20, 3); // 後椅腳
+    fillBox(15, 16, 10, 22, 19, 20, 3);
+    fillBox(6, 7, 16, 22, 14, 15, 3); // 前椅腳
+    fillBox(15, 16, 16, 22, 14, 15, 3);
+  } else if (lvl === 4) {
+    // 方塊海綿寶寶
+    fillBox(4, 18, 2, 15, 7, 15, 1); // 黃色海綿身體
+    // 氣孔
+    setCell(6, 4, 15, 6); setCell(16, 5, 15, 6); setCell(5, 12, 15, 6);
+    setCell(17, 13, 15, 6); setCell(6, 4, 7, 6); setCell(16, 11, 7, 6);
+    // 大眼睛 (正面 z=15..16)
+    fillBox(6, 9, 5, 8, 15, 16, 3);
+    fillBox(13, 16, 5, 8, 15, 16, 3);
+    fillBox(7, 8, 6, 7, 16, 16, 5); // 藍眼珠
+    fillBox(14, 15, 6, 7, 16, 16, 5);
+    setCell(8, 6, 16, 7); setCell(15, 6, 16, 7);
+    // 嘴巴與門牙
+    fillBox(7, 15, 10, 11, 15, 16, 7);
+    fillBox(9, 10, 10, 11, 16, 16, 3);
+    fillBox(12, 13, 10, 11, 16, 16, 3);
+    // 白襯衫 + 紅領帶
+    fillBox(4, 18, 16, 17, 7, 15, 3);
+    fillBox(10, 12, 16, 18, 15, 16, 4);
+    // 棕色方褲
+    fillBox(4, 18, 18, 20, 7, 15, 2);
+    // 雙腿與黑皮鞋
+    fillBox(7, 9, 21, 21, 10, 12, 1);
+    fillBox(13, 15, 21, 21, 10, 12, 1);
+    fillBox(6, 9, 22, 22, 10, 14, 7);
+    fillBox(13, 16, 22, 22, 10, 14, 7);
+    // 左右手臂
+    fillBox(2, 3, 11, 16, 10, 12, 1);
+    fillBox(19, 20, 11, 16, 10, 12, 1);
+  }
+}
 
 function isExposedCoord(x, y, z) {
   return (
@@ -496,12 +743,12 @@ function toggleBGM() {
   const btn = document.getElementById('bgmBtn');
   if (bgmEnabled) {
     if (audioCtx.state === 'suspended') audioCtx.resume();
-    btn.textContent = 'BGM：開';
+    btn.textContent = 'BGM開';
     btn.classList.remove('off');
     playBgmNote();
     bgmTimer = setInterval(playBgmNote, 520);
   } else {
-    btn.textContent = 'BGM：關';
+    btn.textContent = 'BGM';
     btn.classList.add('off');
     if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
   }
@@ -512,6 +759,26 @@ function playSound(type) {
   const now = audioCtx.currentTime;
   if (type === 'collect' && now - lastSoundTime < 0.06) return;
   if (type === 'collect') lastSoundTime = now;
+
+  if (type === 'win') {
+    // 勝利慶祝號角琶音 + 長音和弦
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+    const times = [0, 0.11, 0.22, 0.34, 0.50, 0.64];
+    notes.forEach((f, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = i === notes.length - 1 ? 'triangle' : 'sawtooth';
+      o.frequency.setValueAtTime(f, now + times[i]);
+      const dur = i === notes.length - 1 ? 0.9 : 0.18;
+      g.gain.setValueAtTime(0.001, now + times[i]);
+      g.gain.linearRampToValueAtTime(0.09, now + times[i] + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + times[i] + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now + times[i]); o.stop(now + times[i] + dur + 0.02);
+    });
+    return;
+  }
+
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.connect(gain); gain.connect(audioCtx.destination);
@@ -555,6 +822,7 @@ let gameOver = false;
 let beams = [];
 let particles = [];
 let rings = [];
+let confetti = [];
 let slotNodes = [];
 let stuckSteps = 0;
 let deadlockWarned = false;
@@ -568,6 +836,24 @@ function resizeFx() {
 window.addEventListener('resize', resizeFx);
 resizeFx();
 
+function openLevelModal() {
+  const list = document.getElementById('levelList');
+  list.innerHTML = '';
+  LEVELS.forEach(lvl => {
+    const btn = document.createElement('button');
+    btn.className = 'level-card' + (lvl.id === currentLevel ? ' active' : '');
+    btn.innerHTML = `<span>${lvl.id + 1}. ${lvl.name}</span><span style="font-size:11px;opacity:0.75;">${lvl.tag}</span>`;
+    btn.onclick = () => {
+      closeLevelModal();
+      initGame(lvl.id);
+    };
+    list.appendChild(btn);
+  });
+  document.getElementById('levelModal').classList.add('show');
+}
+function closeLevelModal() {
+  document.getElementById('levelModal').classList.remove('show');
+}
 function closeModal() {
   document.getElementById('modal').classList.remove('show');
 }
@@ -592,8 +878,7 @@ function spawnMergeFx(slotIdx, colorHex) {
     const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
     const speed = 2.4 + Math.random() * 4.0;
     particles.push({
-      x: cx,
-      y: cy,
+      x: cx, y: cy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed - 0.8,
       size: 3.5 + Math.random() * 3.0,
@@ -603,9 +888,29 @@ function spawnMergeFx(slotIdx, colorHex) {
   }
 }
 
+// 爆開的勝利彩帶
+function spawnVictoryConfetti() {
+  const palette = ['#ff4757', '#ffa502', '#ffd32a', '#2ed573', '#1e90ff', '#a29bfe', '#ffffff'];
+  for (let i = 0; i < 110; i++) {
+    const fromLeft = i % 2 === 0;
+    confetti.push({
+      x: fromLeft ? Math.random() * fxCanvas.width * 0.45 : fxCanvas.width * (0.55 + Math.random() * 0.45),
+      y: fxCanvas.height * 0.35 + (Math.random() - 0.5) * 80,
+      vx: (Math.random() - 0.5) * 10 + (fromLeft ? 2.5 : -2.5),
+      vy: -6 - Math.random() * 9,
+      w: 6 + Math.random() * 6,
+      h: 12 + Math.random() * 8,
+      color: palette[Math.floor(Math.random() * palette.length)],
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.25,
+      wobble: Math.random() * 6.28
+    });
+  }
+}
+
 function updateShuffleBtn() {
   const btn = document.getElementById('shuffleBtn');
-  btn.textContent = `洗牌 (${shuffleLeft})`;
+  btn.textContent = `洗牌(${shuffleLeft})`;
   const totalInPool = columns.reduce((sum, col) => sum + col.length, 0);
   btn.disabled = shuffleLeft <= 0 || totalInPool <= 1 || gameOver;
 }
@@ -633,7 +938,7 @@ function shufflePool() {
 
 function updateRescueBtn() {
   const btn = document.getElementById('rescueBtn');
-  btn.textContent = `救援 (${rescueLeft})`;
+  btn.textContent = `救援(${rescueLeft})`;
   btn.disabled = rescueLeft <= 0 || gameOver;
 }
 
@@ -651,11 +956,9 @@ function activateRescue() {
   updateRescueBtn();
 }
 
-// 救援欄位留到放在上面的蘑菇頭真的結束（吸完或合併變空）才消失，不做遞補
 function checkCloseTempSlots() {
   if (slots.length <= 6) return false;
   let closedAny = false;
-
   for (let i = slots.length - 1; i >= 6; i--) {
     const flagIdx = i - 6;
     if (tempSlotUsedFlags[flagIdx] && slots[i] === null) {
@@ -664,7 +967,6 @@ function checkCloseTempSlots() {
       closedAny = true;
     }
   }
-
   if (closedAny) {
     buildSlotNodes();
     updateRescueBtn();
@@ -675,9 +977,7 @@ function checkCloseTempSlots() {
 function buildSlotNodes() {
   const slotsEl = document.getElementById('slots');
   slotsEl.classList.remove('cols-7', 'cols-8', 'cols-9');
-  if (slots.length >= 7) {
-    slotsEl.classList.add(`cols-${Math.min(9, slots.length)}`);
-  }
+  if (slots.length >= 7) slotsEl.classList.add(`cols-${Math.min(9, slots.length)}`);
   slotsEl.innerHTML = '';
   slotNodes = [];
   for (let i = 0; i < slots.length; i++) {
@@ -689,8 +989,13 @@ function buildSlotNodes() {
   }
 }
 
-function initGame() {
-  grid.fill(0);
+function initGame(levelIdx) {
+  if (typeof levelIdx === 'number') currentLevel = levelIdx;
+  const lvlData = LEVELS[currentLevel];
+  COLORS = lvlData.colors;
+  document.body.style.background = lvlData.bg;
+  document.getElementById('poolLabel').textContent = `▼ 關卡：${lvlData.name}（僅第一排可點擊）`;
+
   slots = Array(6).fill(null);
   rescueLeft = 3;
   shuffleLeft = 3;
@@ -699,38 +1004,25 @@ function initGame() {
   beams = [];
   particles = [];
   rings = [];
+  confetti = [];
   gameOver = false;
   stuckSteps = 0;
   deadlockWarned = false;
-  remainCount = TOTAL_CELLS;
   document.getElementById('modal').classList.remove('show');
   document.getElementById('modalRightBtn').style.display = 'none';
 
+  buildLevelGrid(currentLevel);
+
   const colorTotals = [0, 0, 0, 0, 0, 0, 0, 0];
-  for (let z = 0; z < N; z++) {
-    for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
-        const isBlackLine =
-          x === LINE1 || x === LINE2 ||
-          y === LINE1 || y === LINE2 ||
-          z === LINE1 || z === LINE2;
-        let c;
-        if (isBlackLine) {
-          c = 7;
-        } else {
-          const bx = x < LINE1 ? 0 : (x < LINE2 ? 1 : 2);
-          const by = y < LINE1 ? 0 : (y < LINE2 ? 1 : 2);
-          const bz = z < LINE1 ? 0 : (z < LINE2 ? 1 : 2);
-          const baseColor = LAYER_COLOR_MAPS[by][bz][bx];
-          const distEdge = Math.min(x, N - 1 - x, y, N - 1 - y, z, N - 1 - z);
-          const shell = distEdge === 0 ? 0 : (distEdge <= 3 ? 1 : (distEdge <= 7 ? 2 : 3));
-          c = ((baseColor - 1 + shell * 2) % 6) + 1;
-        }
-        grid[idxOf(x, y, z)] = c;
-        colorTotals[c]++;
-      }
+  let actualTotal = 0;
+  for (let i = 0; i < TOTAL_CELLS; i++) {
+    const c = grid[i];
+    if (c !== 0) {
+      colorTotals[c]++;
+      actualTotal++;
     }
   }
+  remainCount = actualTotal;
   rebuildExposedCache();
 
   const rawPool = [];
@@ -761,7 +1053,7 @@ function initGame() {
       }
     }
   }
-  colorWeights[7] *= 1.8;
+  colorWeights[7] *= lvlData.blackBoost;
 
   const orderedPool = [];
   while (rawPool.length > 0) {
@@ -791,7 +1083,7 @@ function createJoystickEl(item) {
   const tier = Math.min(3, item.tier || 0);
   wrap.className = `joystick tier-${tier}`;
   const info = COLORS[item.colorId];
-  const textColor = item.colorId === 6 || item.colorId === 3 ? '#222' : '#fff';
+  const textColor = info.darkText ? '#222' : '#fff';
   wrap.innerHTML = `
     <div class="base"></div>
     <div class="stick-orbit">
@@ -814,7 +1106,7 @@ function syncSlotsUI() {
       el.dataset.sig = '';
       continue;
     }
-    const sig = `${s.colorId}-${s.tier || 0}`;
+    const sig = `${currentLevel}-${s.colorId}-${s.tier || 0}`;
     if (el.dataset.sig !== sig || !el.firstChild) {
       el.innerHTML = '';
       el.appendChild(createJoystickEl(s));
@@ -875,9 +1167,7 @@ function pickFromColumn(colIdx) {
   playSound('tap');
   const picked = col.shift();
   slots[emptyIdx] = { ...picked, spinning: false, merging: false };
-  if (emptyIdx >= 6) {
-    tempSlotUsedFlags[emptyIdx - 6] = true;
-  }
+  if (emptyIdx >= 6) tempSlotUsedFlags[emptyIdx - 6] = true;
 
   checkMerge();
   checkCloseTempSlots();
@@ -1074,13 +1364,21 @@ function runAbsorbStep() {
 
   if (remainCount <= 0) {
     gameOver = true;
-    playSound('merge');
+    playSound('win');
+    spawnVictoryConfetti();
     updateRescueBtn();
     updateShuffleBtn();
-    document.getElementById('modalTitle').textContent = '萬格全數清空！';
-    document.getElementById('modalDesc').textContent = '你成功拆解了整座 12,167 格魔術方塊！';
+    document.getElementById('modalTitle').textContent = '🎉 關卡全數清空！';
+    document.getElementById('modalDesc').textContent = `恭喜你成功通關【${LEVELS[currentLevel].name}】！`;
     document.getElementById('modalReplayBtn').textContent = '再玩一次';
-    document.getElementById('modalRightBtn').style.display = 'none';
+    const rightBtn = document.getElementById('modalRightBtn');
+    rightBtn.style.display = 'inline-block';
+    rightBtn.textContent = '選擇關卡';
+    rightBtn.className = 'rescue-action';
+    rightBtn.onclick = () => {
+      closeModal();
+      openLevelModal();
+    };
     document.getElementById('modal').classList.add('show');
   }
 
@@ -1155,6 +1453,7 @@ function drawScene() {
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
+  // 光線
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
     bm.t += 0.1;
@@ -1181,6 +1480,7 @@ function drawScene() {
     fxCtx.restore();
   }
 
+  // 三合一合併圓環與粒子
   for (let i = rings.length - 1; i >= 0; i--) {
     const rg = rings[i];
     rg.t += 0.06;
@@ -1212,10 +1512,28 @@ function drawScene() {
     fxCtx.restore();
   }
 
+  // 勝利爆開彩帶
+  for (let i = confetti.length - 1; i >= 0; i--) {
+    const cf = confetti[i];
+    cf.wobble += 0.12;
+    cf.x += cf.vx + Math.sin(cf.wobble) * 1.4;
+    cf.y += cf.vy;
+    cf.vy += 0.24;
+    cf.vx *= 0.985;
+    cf.rot += cf.vRot;
+    if (cf.y > fxCanvas.height + 40) { confetti.splice(i, 1); continue; }
+    fxCtx.save();
+    fxCtx.translate(cf.x, cf.y);
+    fxCtx.rotate(cf.rot);
+    fxCtx.fillStyle = cf.color;
+    fxCtx.fillRect(-cf.w / 2, -cf.h / 2, cf.w, cf.h);
+    fxCtx.restore();
+  }
+
   requestAnimationFrame(drawScene);
 }
 
-initGame();
+initGame(0);
 drawScene();
 </script>
 </body>
