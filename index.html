@@ -363,7 +363,7 @@
   <div class="badge" id="remainText">剩餘：12,167</div>
   <div class="btn-group">
     <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM：關</button>
-    <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌</button>
+    <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌 (3)</button>
     <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援 (3)</button>
     <button class="btn" onclick="initGame()">重玩</button>
   </div>
@@ -380,7 +380,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.11</div>
+<div class="version-tag">v1.0.12</div>
 
 <div class="modal" id="modal">
   <div class="modal-box">
@@ -546,6 +546,7 @@ function playSound(type) {
 
 let slots = Array(6).fill(null);
 let rescueLeft = 3;
+let shuffleLeft = 3;
 let tempSlotUsedFlags = [];
 let columns = [[], [], [], [], []];
 const rotX = -0.32;
@@ -587,15 +588,15 @@ function spawnMergeFx(slotIdx, colorHex) {
   const cy = rect.top + rect.height / 2;
 
   rings.push({ x: cx, y: cy, r: 10, maxR: 58, color: colorHex, t: 0 });
-  for (let i = 0; i < 18; i++) {
-    const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.25;
-    const speed = 2.4 + Math.random() * 4.2;
+  for (let i = 0; i < 16; i++) {
+    const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+    const speed = 2.4 + Math.random() * 4.0;
     particles.push({
       x: cx,
       y: cy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed - 0.8,
-      size: 3.5 + Math.random() * 3.5,
+      size: 3.5 + Math.random() * 3.0,
       color: i % 3 === 0 ? '#fff' : (i % 3 === 1 ? '#ffd32a' : colorHex),
       life: 1
     });
@@ -604,19 +605,20 @@ function spawnMergeFx(slotIdx, colorHex) {
 
 function updateShuffleBtn() {
   const btn = document.getElementById('shuffleBtn');
+  btn.textContent = `洗牌 (${shuffleLeft})`;
   const totalInPool = columns.reduce((sum, col) => sum + col.length, 0);
-  btn.disabled = totalInPool <= 1 || gameOver;
+  btn.disabled = shuffleLeft <= 0 || totalInPool <= 1 || gameOver;
 }
 
-// 場上候補區蘑菇頭洗牌功能
 function shufflePool() {
-  if (gameOver) return;
+  if (gameOver || shuffleLeft <= 0) return;
   const all = [];
   columns.forEach(col => {
     while (col.length > 0) all.push(col.shift());
   });
   if (all.length <= 1) return;
 
+  shuffleLeft--;
   for (let i = all.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [all[i], all[j]] = [all[j], all[i]];
@@ -649,30 +651,17 @@ function activateRescue() {
   updateRescueBtn();
 }
 
+// 救援欄位留到放在上面的蘑菇頭真的結束（吸完或合併變空）才消失，不做遞補
 function checkCloseTempSlots() {
   if (slots.length <= 6) return false;
   let closedAny = false;
 
-  for (let i = 6; i < slots.length; i++) {
-    if (slots[i] !== null) {
-      const frontEmpty = slots.slice(0, i).findIndex(s => s === null);
-      if (frontEmpty !== -1) {
-        slots[frontEmpty] = slots[i];
-        slots[i] = null;
-        tempSlotUsedFlags[i - 6] = true;
-      }
-    }
-  }
-
-  while (slots.length > 6) {
-    const lastIdx = slots.length - 1;
-    const flagIdx = lastIdx - 6;
-    if (tempSlotUsedFlags[flagIdx] && slots[lastIdx] === null) {
-      slots.pop();
-      tempSlotUsedFlags.pop();
+  for (let i = slots.length - 1; i >= 6; i--) {
+    const flagIdx = i - 6;
+    if (tempSlotUsedFlags[flagIdx] && slots[i] === null) {
+      slots.splice(i, 1);
+      tempSlotUsedFlags.splice(flagIdx, 1);
       closedAny = true;
-    } else {
-      break;
     }
   }
 
@@ -704,6 +693,7 @@ function initGame() {
   grid.fill(0);
   slots = Array(6).fill(null);
   rescueLeft = 3;
+  shuffleLeft = 3;
   tempSlotUsedFlags = [];
   columns = [[], [], [], [], []];
   beams = [];
@@ -952,7 +942,7 @@ function projectPoint(rx, ry, rz) {
 }
 
 function spawnBeam(wx, wy, wz, colorId, slotIdx) {
-  if (beams.length > 72) return;
+  if (beams.length > 36) return;
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
   const rectC = canvas.getBoundingClientRect();
@@ -1047,7 +1037,7 @@ function runAbsorbStep() {
     const isFull = slots.every(s => s !== null);
     if (isFull && remainCount > 0) {
       stuckSteps++;
-      if (stuckSteps >= 40 && !deadlockWarned) {
+      if (stuckSteps >= 32 && !deadlockWarned) {
         deadlockWarned = true;
         document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
         document.getElementById('modalReplayBtn').textContent = '重玩';
@@ -1108,7 +1098,7 @@ const CUBE_FACES = [
 
 function drawScene() {
   absorbTick++;
-  if (absorbTick % 8 === 0) runAbsorbStep();
+  if (absorbTick % 10 === 0) runAbsorbStep();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   rotY += 0.013;
@@ -1139,21 +1129,20 @@ function drawScene() {
         pts[k] = p;
         avgZ += p.z;
       }
-      facesToDraw.push({ pts, avgZ, shade: f.shade, baseRgb, isBlack: v.c === 7 });
+      facesToDraw.push({ pts, avgZ, shade: f.shade, baseRgb });
     }
   }
 
   facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
 
-  ctx.lineWidth = 0.65;
-  ctx.lineJoin = 'round';
+  ctx.lineWidth = 0.5;
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
   for (let i = 0; i < facesToDraw.length; i++) {
     const f = facesToDraw[i];
     const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
     const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
     const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
     ctx.fillStyle = `rgb(${r},${g},${b})`;
-    ctx.strokeStyle = f.isBlack ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.45)';
     ctx.beginPath();
     ctx.moveTo(f.pts[0].x, f.pts[0].y);
     ctx.lineTo(f.pts[1].x, f.pts[1].y);
