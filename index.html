@@ -100,8 +100,8 @@
     position: relative;
     width: 100%;
     max-width: 460px;
-    height: 44vh;
-    min-height: 290px;
+    height: 45vh;
+    min-height: 295px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -394,7 +394,7 @@
 </div>
 
 <div id="stage">
-  <canvas id="cubeCanvas" width="460" height="380"></canvas>
+  <canvas id="cubeCanvas" width="460" height="390"></canvas>
 </div>
 
 <div class="slots-wrap" id="slots"></div>
@@ -404,7 +404,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.2.2</div>
+<div class="version-tag">v1.2.3</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -428,10 +428,12 @@
 </div>
 
 <script>
-const N = 23;
-const N2 = N * N;
-const TOTAL_CELLS = N * N * N;
-const BOTTOM_Y = N - 1;
+// 獨立長寬高網格：高度解放到 35 格（原 23 格的 1.5 倍高）
+const NX = 23;
+const NY = 35;
+const NZ = 23;
+const TOTAL_CELLS = NX * NY * NZ;
+const BOTTOM_Y = NY - 1;
 const LINE1 = 7;
 const LINE2 = 15;
 
@@ -442,6 +444,8 @@ const LEVELS = [
     tag: '12,167 格 · 7色',
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
     blackBoost: 1.8,
+    camYOffset: 6,
+    scale: 8.2,
     colors: [
       null,
       { id: 1, hex: '#e52521', rgb: [229, 37, 33],   darkText: false },
@@ -456,9 +460,11 @@ const LEVELS = [
   {
     id: 1,
     name: '比薩斜塔 (測試中)',
-    tag: '~8,100 格 · 橙系9色',
+    tag: '橙系9色',
     bg: 'linear-gradient(135deg, #ffd194 0%, #e67e22 55%, #b33939 100%)',
     blackBoost: 1.0,
+    camYOffset: 3,
+    scale: 6.4,
     colors: [
       null,
       { id: 1, hex: '#fff0d4', rgb: [255, 240, 212], darkText: true  },
@@ -475,9 +481,11 @@ const LEVELS = [
   {
     id: 2,
     name: '台北 101 大樓 (測試中)',
-    tag: '~8,300 格 · 藍系7色',
+    tag: '增高1.5倍 · 8節竹節',
     bg: 'linear-gradient(135deg, #74b9ff 0%, #0984e3 55%, #192a56 100%)',
     blackBoost: 1.0,
+    camYOffset: 0,
+    scale: 6.2,
     colors: [
       null,
       { id: 1, hex: '#dff9fb', rgb: [223, 249, 251], darkText: true  }, // 尖塔/邊框 冰晶白藍
@@ -492,9 +500,11 @@ const LEVELS = [
   {
     id: 3,
     name: '雙子星大樓 (測試中)',
-    tag: '~8,600 格 · 紅系8色',
+    tag: '紅系8色',
     bg: 'linear-gradient(135deg, #ff9ff3 0%, #ee5253 55%, #6f1e51 100%)',
     blackBoost: 1.0,
+    camYOffset: 2,
+    scale: 6.5,
     colors: [
       null,
       { id: 1, hex: '#ffe2e2', rgb: [255, 226, 226], darkText: true  },
@@ -510,37 +520,41 @@ const LEVELS = [
   {
     id: 4,
     name: '阿拉伯皇宮 (測試中)',
-    tag: '~8,800 格 · 白系8色',
+    tag: '白系8色 · 穹頂飛簷',
     bg: 'linear-gradient(135deg, #f5f6fa 0%, #dcdde1 50%, #7f8fa6 100%)',
     blackBoost: 1.0,
+    camYOffset: 4,
+    scale: 6.8,
     colors: [
       null,
-      { id: 1, hex: '#ffffff', rgb: [255, 255, 255], darkText: true  }, // 純白 (主圓頂、外牆、階梯)
-      { id: 2, hex: '#f9f6f0', rgb: [249, 246, 240], darkText: true  }, // 象牙白 (拱門飾邊、上層露臺)
-      { id: 3, hex: '#fffdd0', rgb: [255, 253, 208], darkText: true  }, // 奶油白 (圓頂邊緣、裝飾柱)
-      { id: 4, hex: '#eae6df', rgb: [234, 230, 223], darkText: true  }, // 珍珠白 (中層過渡牆體)
-      { id: 5, hex: '#ded9d0', rgb: [222, 217, 208], darkText: true  }, // 淺雪白/淡灰 (小圓頂基座)
-      { id: 6, hex: '#d1c9bc', rgb: [209, 201, 188], darkText: true  }, // 暖米白 (內部核心、拱廊柱廊)
-      { id: 7, hex: '#c8ccd3', rgb: [200, 204, 211], darkText: true  }, // 淺銀灰白 (基底石砌外層)
-      { id: 8, hex: '#a8b2c1', rgb: [168, 178, 193], darkText: false }  // 灰藍石白 (底座深層結構)
+      { id: 1, hex: '#ffffff', rgb: [255, 255, 255], darkText: true  },
+      { id: 2, hex: '#f9f6f0', rgb: [249, 246, 240], darkText: true  },
+      { id: 3, hex: '#fffdd0', rgb: [255, 253, 208], darkText: true  },
+      { id: 4, hex: '#eae6df', rgb: [234, 230, 223], darkText: true  },
+      { id: 5, hex: '#ded9d0', rgb: [222, 217, 208], darkText: true  },
+      { id: 6, hex: '#d1c9bc', rgb: [209, 201, 188], darkText: true  },
+      { id: 7, hex: '#c8ccd3', rgb: [200, 204, 211], darkText: true  },
+      { id: 8, hex: '#a8b2c1', rgb: [168, 178, 193], darkText: false }
     ]
   },
   {
     id: 5,
     name: '森林長老樹 (測試中)',
-    tag: '~8,500 格 · 綠棕8色',
+    tag: '綠棕8色 · 立體巨枝',
     bg: 'linear-gradient(135deg, #a8e063 0%, #56ab2f 55%, #2e6b21 100%)',
     blackBoost: 1.0,
+    camYOffset: 4,
+    scale: 6.8,
     colors: [
       null,
-      { id: 1, hex: '#4a2e1b', rgb: [74, 46, 27],    darkText: false }, // 深樹皮棕 (根基、陰影)
-      { id: 2, hex: '#7a5134', rgb: [122, 81, 52],   darkText: false }, // 樹幹棕 (主體、面部輪廓)
-      { id: 3, hex: '#a27d56', rgb: [162, 125, 86],  darkText: false }, // 暖木褐 (眉毛、鼻樑、鬍鬚)
-      { id: 4, hex: '#2c5e2e', rgb: [44, 94, 46],    darkText: false }, // 苔蘚綠 (根部蔓生)
-      { id: 5, hex: '#1b4323', rgb: [27, 67, 35],    darkText: false }, // 深綠葉 (下層樹冠)
-      { id: 6, hex: '#388e3c', rgb: [56, 142, 60],   darkText: false }, // 翠綠葉 (中層主樹冠)
-      { id: 7, hex: '#66bb6a', rgb: [102, 187, 106], darkText: true  }, // 亮綠葉 (頂部新芽)
-      { id: 8, hex: '#a4c639', rgb: [164, 198, 57],  darkText: true  }  // 黃綠/金眼 (眼睛、金光斑駁)
+      { id: 1, hex: '#4a2e1b', rgb: [74, 46, 27],    darkText: false },
+      { id: 2, hex: '#7a5134', rgb: [122, 81, 52],   darkText: false },
+      { id: 3, hex: '#a27d56', rgb: [162, 125, 86],  darkText: false },
+      { id: 4, hex: '#2c5e2e', rgb: [44, 94, 46],    darkText: false },
+      { id: 5, hex: '#1b4323', rgb: [27, 67, 35],    darkText: false },
+      { id: 6, hex: '#388e3c', rgb: [56, 142, 60],   darkText: false },
+      { id: 7, hex: '#66bb6a', rgb: [102, 187, 106], darkText: true  },
+      { id: 8, hex: '#a4c639', rgb: [164, 198, 57],  darkText: true  }
     ]
   }
 ];
@@ -558,10 +572,10 @@ let grid = new Uint8Array(TOTAL_CELLS);
 let exposedList = [];
 let remainCount = 0;
 
-const idxOf = (x, y, z) => x + y * N + z * N2;
-const getCell = (x, y, z) => (x < 0 || x >= N || y < 0 || y >= N || z < 0 || z >= N) ? 0 : grid[idxOf(x, y, z)];
+const idxOf = (x, y, z) => x + y * NX + z * (NX * NY);
+const getCell = (x, y, z) => (x < 0 || x >= NX || y < 0 || y >= NY || z < 0 || z >= NZ) ? 0 : grid[idxOf(x, y, z)];
 const setCell = (x, y, z, c) => {
-  if (x >= 0 && x < N && y >= 0 && y < N && z >= 0 && z < N) grid[idxOf(x, y, z)] = c;
+  if (x >= 0 && x < NX && y >= 0 && y < NY && z >= 0 && z < NZ) grid[idxOf(x, y, z)] = c;
 };
 const fillBox = (x0, x1, y0, y1, z0, z1, c) => {
   for (let z = z0; z <= z1; z++) {
@@ -585,21 +599,16 @@ function applyColumnGravity(x, z) {
   }
 }
 
-function applyAllGravity() {
-  for (let z = 0; z < N; z++) {
-    for (let x = 0; x < N; x++) {
-      applyColumnGravity(x, z);
-    }
-  }
-}
-
 function buildLevelGrid(lvl) {
   grid.fill(0);
+  const cx = 11, cz = 11;
+
   if (lvl === 0) {
-    // 經典魔方 (12,167 格)
-    for (let z = 0; z < N; z++) {
-      for (let y = 0; y < N; y++) {
-        for (let x = 0; x < N; x++) {
+    // 經典魔方：置於底部中央 23x23x23 (y: 12..34)
+    const yOff = NY - 23;
+    for (let z = 0; z < 23; z++) {
+      for (let y = 0; y < 23; y++) {
+        for (let x = 0; x < 23; x++) {
           const isBlackLine =
             x === LINE1 || x === LINE2 ||
             y === LINE1 || y === LINE2 ||
@@ -612,42 +621,41 @@ function buildLevelGrid(lvl) {
             const by = y < LINE1 ? 0 : (y < LINE2 ? 1 : 2);
             const bz = z < LINE1 ? 0 : (z < LINE2 ? 1 : 2);
             const baseColor = LAYER_COLOR_MAPS[by][bz][bx];
-            const distEdge = Math.min(x, N - 1 - x, y, N - 1 - y, z, N - 1 - z);
+            const distEdge = Math.min(x, 22 - x, y, 22 - y, z, 22 - z);
             const shell = distEdge === 0 ? 0 : (distEdge <= 3 ? 1 : (distEdge <= 7 ? 2 : 3));
             c = ((baseColor - 1 + shell * 2) % 6) + 1;
           }
-          grid[idxOf(x, y, z)] = c;
+          setCell(x, y + yOff, z, c);
         }
       }
     }
   } else if (lvl === 1) {
-    // 比薩斜塔 (測試中)
-    fillBox(0, 22, 19, 22, 0, 22, 8);
-    fillBox(1, 21, 18, 18, 1, 21, 7);
-    for (let y = 0; y < 18; y++) {
-      const tiltX = Math.floor((17 - y) * 0.22);
-      const cx = 10 + tiltX;
-      const cz = 11;
-      const isRing = (y % 3 === 0);
+    // 比薩斜塔 (測試中) - 高聳版
+    const yBase = NY - 23;
+    fillBox(1, 21, yBase + 19, BOTTOM_Y, 1, 21, 8);
+    for (let y = 0; y < 28; y++) {
+      const worldY = BOTTOM_Y - 4 - y;
+      const tiltX = Math.floor(y * 0.18);
+      const tcx = 9 + tiltX;
+      const isRing = (y % 4 === 0);
       const r = isRing ? 7 : 6;
       for (let z = cz - r; z <= cz + r; z++) {
-        for (let x = cx - r; x <= cx + r; x++) {
-          const dist = Math.abs(x - cx) + Math.abs(z - cz);
-          const sq = Math.max(Math.abs(x - cx), Math.abs(z - cz));
+        for (let x = tcx - r; x <= tcx + r; x++) {
+          const dist = Math.abs(x - tcx) + Math.abs(z - cz);
+          const sq = Math.max(Math.abs(x - tcx), Math.abs(z - cz));
           if (dist <= r + 3 && sq <= r) {
-            const c = y === 0 ? 1 : (y < 3 ? 2 : (isRing ? 3 : ((y + x + z) % 2 === 0 ? 4 : 5)));
-            setCell(x, y, z, y > 14 ? 9 : (isRing && sq === r ? 6 : c));
+            const c = y === 27 ? 1 : (y > 23 ? 2 : (isRing ? 3 : ((y + x + z) % 2 === 0 ? 4 : 5)));
+            setCell(x, worldY, z, y < 3 ? 9 : (isRing && sq === r ? 6 : c));
           }
         }
       }
     }
     fillBox(13, 15, 0, 1, 10, 12, 1);
   } else if (lvl === 2) {
-    // 台北 101 大樓 (測試中)：無下方大坐台、倒梯形竹節塔身、內外異色結構
-    const cx = 11, cz = 11;
-
-    for (let y = 19; y <= 22; y++) {
-      const r = y >= 21 ? 7 : 6;
+    // 台北 101 大樓 (測試中)：增高 1.5 倍 (35格高)、完整 8 節倒梯形竹節、無坐台、內外異色
+    // 1. 梯形基座 (y: 29..34)
+    for (let y = 29; y <= 34; y++) {
+      const r = y >= 32 ? 7 : (y >= 30 ? 6 : 5);
       for (let z = cz - r; z <= cz + r; z++) {
         for (let x = cx - r; x <= cx + r; x++) {
           const isOuter = (Math.abs(x - cx) === r || Math.abs(z - cz) === r);
@@ -662,22 +670,25 @@ function buildLevelGrid(lvl) {
       }
     }
 
+    // 2. 灰藍銅錢腰帶 (y: 28)
     for (let z = cz - 5; z <= cz + 5; z++) {
       for (let x = cx - 5; x <= cx + 5; x++) {
         const isOuter = (Math.abs(x - cx) === 5 || Math.abs(z - cz) === 5);
-        setCell(x, 18, z, isOuter ? 6 : 7);
+        setCell(x, 28, z, isOuter ? 6 : 7);
       }
     }
-    fillBox(cx - 1, cx + 1, 18, 18, cz + 6, cz + 6, 1);
-    fillBox(cx - 1, cx + 1, 18, 18, cz - 6, cz - 6, 1);
-    fillBox(cx + 6, cx + 6, 18, 18, cz - 1, cz + 1, 1);
-    fillBox(cx - 6, cx - 6, 18, 18, cz - 1, cz + 1, 1);
+    fillBox(cx - 1, cx + 1, 28, 28, cz + 6, cz + 6, 1);
+    fillBox(cx - 1, cx + 1, 28, 28, cz - 6, cz - 6, 1);
+    fillBox(cx + 6, cx + 6, 28, 28, cz - 1, cz + 1, 1);
+    fillBox(cx - 6, cx - 6, 28, 28, cz - 1, cz + 1, 1);
 
-    for (let seg = 0; seg < 6; seg++) {
-      const yBot = 17 - seg * 2;
-      const yTop = yBot - 1;
-      for (let y = yTop; y <= yBot; y++) {
-        const r = (y === yTop) ? 6 : 5;
+    // 3. 完整 8 節倒梯形竹節外擴塔身 (y: 4..27)，每節 3 格高（上寬下窄）
+    for (let seg = 0; seg < 8; seg++) {
+      const yBot = 27 - seg * 3;
+      const yMid = yBot - 1;
+      const yTop = yBot - 2;
+      [yBot, yMid, yTop].forEach((y, stepIdx) => {
+        const r = stepIdx === 0 ? 5 : (stepIdx === 1 ? 5 : 6);
         for (let z = cz - r; z <= cz + r; z++) {
           for (let x = cx - r; x <= cx + r; x++) {
             const dX = Math.abs(x - cx);
@@ -685,7 +696,7 @@ function buildLevelGrid(lvl) {
             const isOuter = (dX === r || dZ === r);
             if (isOuter) {
               const isEdge = (dX === r && dZ === r);
-              setCell(x, y, z, isEdge ? 2 : 3);
+              setCell(x, y, z, isEdge ? 2 : (stepIdx === 2 ? 1 : 3));
             } else {
               const innerDist = Math.max(dX, dZ);
               const innerCol = innerDist <= 1 ? 7 : ((seg + innerDist) % 2 === 0 ? 4 : 5);
@@ -693,20 +704,21 @@ function buildLevelGrid(lvl) {
             }
           }
         }
-      }
+      });
     }
 
-    fillBox(cx - 3, cx + 3, 5, 5, cz - 3, cz + 3, 6);
-    fillBox(cx - 2, cx + 2, 4, 4, cz - 2, cz + 2, 3);
-    fillBox(cx - 1, cx + 1, 3, 3, cz - 1, cz + 1, 2);
-    setCell(cx, 5, cz, 7);
-    setCell(cx, 4, cz, 5);
-    fillBox(cx, cx, 0, 2, cz, cz, 1);
+    // 4. 觀景台與尖頂天線 (y: 0..3)
+    fillBox(cx - 3, cx + 3, 3, 3, cz - 3, cz + 3, 6);
+    fillBox(cx - 2, cx + 2, 2, 2, cz - 2, cz + 2, 3);
+    fillBox(cx - 1, cx + 1, 1, 1, cz - 1, cz + 1, 2);
+    setCell(cx, 3, cz, 7);
+    setCell(cx, 2, cz, 5);
+    fillBox(cx, cx, 0, 1, cz, cz, 1);
   } else if (lvl === 3) {
-    // 雙子星大樓 (測試中)
-    fillBox(0, 22, 18, 22, 0, 22, 8);
-    for (let y = 2; y <= 17; y++) {
-      const tier = Math.floor((17 - y) / 4);
+    // 雙子星大樓 (測試中) - 高聳版
+    fillBox(0, 22, 30, 34, 0, 22, 8);
+    for (let y = 3; y <= 29; y++) {
+      const tier = Math.floor((29 - y) / 5);
       const colMain = 4 + (tier % 3);
       const colTrim = tier < 2 ? 3 : 2;
       fillBox(1, 8, y, y, 3, 19, (y % 2 === 0) ? colMain : colMain + 1);
@@ -714,129 +726,103 @@ function buildLevelGrid(lvl) {
       fillBox(1, 1, y, y, 8, 14, colTrim);
       fillBox(21, 21, y, y, 8, 14, colTrim);
     }
-    fillBox(9, 13, 10, 11, 8, 14, 1);
-    fillBox(9, 13, 12, 12, 9, 13, 2);
-    fillBox(3, 6, 1, 1, 8, 14, 2);
-    fillBox(16, 19, 1, 1, 8, 14, 2);
+    fillBox(9, 13, 16, 17, 8, 14, 1);
+    fillBox(9, 13, 18, 18, 9, 13, 2);
+    fillBox(3, 6, 1, 2, 8, 14, 2);
+    fillBox(16, 19, 1, 2, 8, 14, 2);
     fillBox(4, 5, 0, 0, 10, 12, 1);
     fillBox(17, 18, 0, 0, 10, 12, 1);
   } else if (lvl === 4) {
-    // 阿拉伯皇宮 (測試中)：根據 uarSYW_595.jpg 進行白系 8 色立體雕琢 (~8,800格)
-    const cx = 11, cz = 11;
+    // 阿拉伯皇宮 (測試中)：無強制壓扁，完整保留穹頂、露臺飛簷與四角宣禮塔
+    const yOff = 12; // 垂直置於中下層 (y: 12..34)
+    // 1. 迎賓基座與階梯
+    fillBox(2, 20, yOff + 20, yOff + 22, 2, 20, 7);
+    fillBox(3, 19, yOff + 19, yOff + 19, 3, 19, 7);
+    fillBox(9, 13, yOff + 18, yOff + 22, 19, 21, 1);
+    fillBox(10, 12, yOff + 19, yOff + 22, 20, 21, 8);
+    fillBox(10, 12, yOff + 17, yOff + 17, 19, 21, 2);
 
-    // 1. 迎賓基座與階梯 (y: 19..22) - 灰藍石白 + 淺銀灰白
-    fillBox(2, 20, 20, 22, 2, 20, 7);
-    fillBox(3, 19, 19, 19, 3, 19, 7);
-    // 前方中央迎賓階梯與拱門
-    fillBox(9, 13, 18, 22, 19, 21, 1);
-    fillBox(10, 12, 19, 22, 20, 21, 8); // 階梯內核
-    fillBox(10, 12, 17, 17, 19, 21, 2); // 階梯上平台
+    // 2. 主宮殿外牆、露臺與拱廊層次
+    fillBox(4, 18, yOff + 14, yOff + 18, 4, 18, 1);
+    fillBox(5, 17, yOff + 13, yOff + 13, 5, 17, 2);
+    fillBox(6, 16, yOff + 11, yOff + 13, 6, 16, 3);
 
-    // 2. 主宮殿外牆、側廊與露臺 (y: 11..18)
-    fillBox(4, 18, 14, 18, 4, 18, 1); // 純白主牆體
-    // 露臺鏤空與拱廊層次
-    fillBox(5, 17, 13, 13, 5, 17, 2); // 露臺欄杆 (象牙白)
-    fillBox(6, 16, 11, 13, 6, 16, 3); // 內層拱廊 (奶油白)
-
-    // 3. 中央巨型圓頂 (y: 3..10) - 經典伊斯蘭穹頂層疊
+    // 3. 中央高聳洋蔥型圓頂
     const domeLevels = [
-      { y: 10, r: 6, c: 3 },
-      { y: 9, r: 6, c: 1 },
-      { y: 8, r: 5, c: 1 },
-      { y: 7, r: 5, c: 2 },
-      { y: 6, r: 4, c: 2 },
-      { y: 5, r: 3, c: 1 },
-      { y: 4, r: 2, c: 3 },
-      { y: 3, r: 1, c: 1 }
+      { y: yOff + 10, r: 6, c: 3 },
+      { y: yOff + 9,  r: 6, c: 1 },
+      { y: yOff + 8,  r: 5, c: 1 },
+      { y: yOff + 7,  r: 5, c: 2 },
+      { y: yOff + 6,  r: 4, c: 2 },
+      { y: yOff + 5,  r: 3, c: 1 },
+      { y: yOff + 4,  r: 2, c: 3 },
+      { y: yOff + 3,  r: 1, c: 1 }
     ];
     domeLevels.forEach(dl => {
-      const r = dl.r;
-      fillBox(cx - r, cx + r, dl.y, dl.y, cz - r, cz + r, dl.c);
+      fillBox(cx - dl.r, cx + dl.r, dl.y, dl.y, cz - dl.r, cz + dl.r, dl.c);
     });
-    setCell(cx, 2, cz, 1); // 尖頂頂針
+    fillBox(cx, cx, yOff, yOff + 2, cz, cz, 1);
 
-    // 4. 四角高聳宣禮塔 (Minarets) 與小圓頂
-    const towers = [
-      { tx: 3, tz: 3 },
-      { tx: 3, tz: 19 },
-      { tx: 19, tz: 3 },
-      { tx: 19, tz: 19 }
-    ];
-    towers.forEach(t => {
-      fillBox(t.tx, t.tx + 2, 7, 18, t.tz, t.tz + 2, 1); // 塔身純白
-      fillBox(t.tx, t.tx + 2, 6, 6, t.tz, t.tz + 2, 3); // 裝飾腰帶
-      fillBox(t.tx + 1, t.tx + 1, 3, 5, t.tz + 1, t.tz + 1, 2); // 小尖塔
+    // 4. 四角高聳宣禮塔與小圓頂
+    [{tx:3,tz:3},{tx:3,tz:19},{tx:19,tz:3},{tx:19,tz:19}].forEach(t => {
+      fillBox(t.tx, t.tx + 2, yOff + 7, yOff + 18, t.tz, t.tz + 2, 1);
+      fillBox(t.tx, t.tx + 2, yOff + 6, yOff + 6, t.tz, t.tz + 2, 3);
+      fillBox(t.tx + 1, t.tx + 1, yOff + 3, yOff + 5, t.tz + 1, t.tz + 1, 2);
     });
 
-    // 5. 側翼中型穹頂 (x 左右與後側)
-    const subDomes = [
-      { dx: 5, dz: 11, y0: 8, y1: 11 },
-      { dx: 17, dz: 11, y0: 8, y1: 11 },
-      { dx: 11, dz: 5, y0: 9, y1: 12 }
-    ];
-    subDomes.forEach(sd => {
-      fillBox(sd.dx - 2, sd.dx + 2, sd.y0 + 1, sd.y1, sd.dz - 2, sd.dz + 2, 2);
-      fillBox(sd.dx - 1, sd.dx + 1, sd.y0, sd.y0, sd.dz - 1, sd.dz + 1, 3);
-      setCell(sd.dx, sd.y0 - 1, sd.dz, 1);
+    // 5. 側翼中型穹頂
+    [{dx:5,dz:11,y0:8,y1:11},{dx:17,dz:11,y0:8,y1:11},{dx:11,dz:5,y0:9,y1:12}].forEach(sd => {
+      fillBox(sd.dx - 2, sd.dx + 2, yOff + sd.y0 + 1, yOff + sd.y1, sd.dz - 2, sd.dz + 2, 2);
+      fillBox(sd.dx - 1, sd.dx + 1, yOff + sd.y0, yOff + sd.y0, sd.dz - 1, sd.dz + 1, 3);
+      setCell(sd.dx, yOff + sd.y0 - 1, sd.dz, 1);
     });
 
-    // 6. 內部核心異色填充 (確保內外分色)
-    fillBox(6, 16, 14, 18, 6, 16, 6); // 暖米白核心
-    fillBox(8, 14, 15, 17, 8, 14, 8); // 灰藍石白最深核心
+    // 6. 內部異色核心
+    fillBox(6, 16, yOff + 14, yOff + 18, 6, 16, 6);
+    fillBox(8, 14, yOff + 15, yOff + 17, 8, 14, 8);
   } else if (lvl === 5) {
-    // 森林長老樹 (測試中)：根據 archive_423c67_6.jpg 與 3c25b874.jpg 進行綠棕 8 色堆疊 (~8,500格)
-    const cx = 11, cz = 11;
-
-    // 1. 盤根錯節底部基座 (y: 17..22) - 深樹皮棕 (1) + 苔蘚綠 (4)
-    fillBox(1, 21, 21, 22, 1, 21, 1);
+    // 森林長老樹 (測試中)：無強制壓扁，完整保留懸空外展巨枝與圓潤茂密樹冠
+    const yOff = 12;
+    // 1. 盤根錯節底座與苔蘚
+    fillBox(1, 21, yOff + 21, yOff + 22, 1, 21, 1);
     for (let y = 17; y <= 20; y++) {
       const r = 10 - (y - 17);
-      fillBox(cx - r, cx + r, y, y, cz - r, cz + r, 1);
+      fillBox(cx - r, cx + r, yOff + y, yOff + y, cz - r, cz + r, 1);
     }
-    // 蔓生苔蘚
-    fillBox(2, 20, 20, 21, 2, 5, 4);
-    fillBox(2, 20, 20, 21, 17, 20, 4);
+    fillBox(2, 20, yOff + 20, yOff + 21, 2, 5, 4);
+    fillBox(2, 20, yOff + 20, yOff + 21, 17, 20, 4);
 
-    // 2. 智慧老樹幹主體 (y: 10..16) - 樹幹棕 (2) + 暖木褐 (3)
-    fillBox(5, 17, 10, 16, 5, 17, 2);
-    // 四向大側根突出
-    fillBox(2, 5, 16, 19, cz - 2, cz + 2, 2);
-    fillBox(17, 20, 16, 19, cz - 2, cz + 2, 2);
-    fillBox(cx - 2, cx + 2, 16, 19, 2, 5, 2);
-    fillBox(cx - 2, cx + 2, 16, 19, 17, 20, 2);
+    // 2. 老樹幹與四向側根
+    fillBox(5, 17, yOff + 10, yOff + 16, 5, 17, 2);
+    fillBox(2, 5, yOff + 16, yOff + 19, cz - 2, cz + 2, 2);
+    fillBox(17, 20, yOff + 16, yOff + 19, cz - 2, cz + 2, 2);
+    fillBox(cx - 2, cx + 2, yOff + 16, yOff + 19, 2, 5, 2);
+    fillBox(cx - 2, cx + 2, yOff + 16, yOff + 19, 17, 20, 2);
 
-    // 3. 慈祥長老面容雕琢 (前方 z: 15..17)
-    // 寬厚智慧眉毛
-    fillBox(6, 10, 10, 10, 15, 16, 3);
-    fillBox(12, 16, 10, 10, 15, 16, 3);
-    // 金色眼眸與眼窩
-    fillBox(7, 9, 11, 11, 16, 16, 8);
-    fillBox(13, 15, 11, 11, 16, 16, 8);
-    setCell(8, 11, 16, 1); setCell(14, 11, 16, 1); // 瞳孔
-    // 蒼老長鼻樑
-    fillBox(10, 12, 10, 13, 16, 17, 3);
-    // 長老鬍鬚與張開的大拱門樹洞嘴 (洞通往內部)
-    fillBox(8, 14, 14, 14, 16, 17, 3);
-    fillBox(7, 15, 15, 16, 16, 17, 3);
-    fillBox(10, 12, 16, 19, 15, 17, 1); // 樹洞入口
+    // 3. 慈祥長老五官
+    fillBox(6, 10, yOff + 10, yOff + 10, 15, 16, 3);
+    fillBox(12, 16, yOff + 10, yOff + 10, 15, 16, 3);
+    fillBox(7, 9, yOff + 11, yOff + 11, 16, 16, 8);
+    fillBox(13, 15, yOff + 11, yOff + 11, 16, 16, 8);
+    setCell(8, yOff + 11, 16, 1); setCell(14, yOff + 11, 16, 1);
+    fillBox(10, 12, yOff + 10, yOff + 13, 16, 17, 3);
+    fillBox(8, 14, yOff + 14, yOff + 14, 16, 17, 3);
+    fillBox(7, 15, yOff + 15, yOff + 16, 16, 17, 3);
+    fillBox(10, 12, yOff + 16, yOff + 19, 15, 17, 1);
 
-    // 4. 左右延伸的粗壯巨枝
-    fillBox(2, 5, 9, 10, 9, 13, 2);
-    fillBox(17, 20, 9, 10, 9, 13, 2);
+    // 4. 向左右伸展的立體粗壯巨枝（懸空造型不會垮掉！）
+    fillBox(1, 5, yOff + 9, yOff + 11, 9, 13, 2);
+    fillBox(17, 21, yOff + 9, yOff + 11, 9, 13, 2);
 
-    // 5. 層疊茂密巨型樹冠 (y: 0..9) - 綠系 5..7
-    // 下層廣闊樹冠 (深綠葉 5)
-    fillBox(0, 22, 7, 9, 0, 22, 5);
-    // 中層主樹冠 (翠綠葉 6)
-    fillBox(2, 20, 4, 6, 2, 20, 6);
-    // 頂層向天樹冠 (亮綠葉 7)
-    fillBox(5, 17, 1, 3, 5, 17, 7);
-    fillBox(8, 14, 0, 0, 8, 14, 7);
+    // 5. 三層茂密樹冠
+    fillBox(0, 22, yOff + 7, yOff + 9, 0, 22, 5);
+    fillBox(2, 20, yOff + 4, yOff + 6, 2, 20, 6);
+    fillBox(5, 17, yOff + 1, yOff + 3, 5, 17, 7);
+    fillBox(8, 14, yOff, yOff, 8, 14, 7);
 
-    // 6. 內部核心異色填充
-    fillBox(6, 16, 11, 15, 6, 16, 1); // 內部深色核心
+    // 6. 內部核心異色
+    fillBox(6, 16, yOff + 11, yOff + 15, 6, 16, 1);
   }
-  applyAllGravity();
 }
 
 function isExposedCoord(x, y, z) {
@@ -849,9 +835,9 @@ function isExposedCoord(x, y, z) {
 
 function rebuildExposedCache() {
   const next = [];
-  for (let z = 0; z < N; z++) {
-    for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
+  for (let z = 0; z < NZ; z++) {
+    for (let y = 0; y < NY; y++) {
+      for (let x = 0; x < NX; x++) {
         const c = grid[idxOf(x, y, z)];
         if (c !== 0 && isExposedCoord(x, y, z)) next.push({ x, y, z, c });
       }
@@ -1199,10 +1185,10 @@ function initGame(levelIdx) {
   }
 
   const colorWeights = new Array(maxColorId + 1).fill(0);
-  for (let y = 0; y < N; y++) {
+  for (let y = 0; y < NY; y++) {
     const layerWeight = Math.pow(y + 1, 2);
-    for (let z = 0; z < N; z++) {
-      for (let x = 0; x < N; x++) {
+    for (let z = 0; z < NZ; z++) {
+      for (let x = 0; x < NX; x++) {
         const c = grid[idxOf(x, y, z)];
         if (c !== 0) colorWeights[c] += layerWeight;
       }
@@ -1368,7 +1354,9 @@ function checkMerge() {
 
 const canvas = document.getElementById('cubeCanvas');
 const ctx = canvas.getContext('2d');
-const halfN = (N - 1) / 2;
+const halfX = (NX - 1) / 2;
+const halfY = (NY - 1) / 2;
+const halfZ = (NZ - 1) / 2;
 
 function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
   const x1 = x * cosY - z * sinY;
@@ -1379,12 +1367,13 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
 }
 
 function projectPoint(rx, ry, rz) {
-  const scale = 8.2;
-  const dist = 74;
+  const lvl = LEVELS[currentLevel];
+  const scale = lvl.scale || 6.5;
+  const dist = 85;
   const f = dist / (dist - rz);
   return {
     x: canvas.width / 2 + rx * scale * f,
-    y: canvas.height / 2 + ry * scale * f,
+    y: canvas.height / 2 + (ry - (lvl.camYOffset || 0)) * scale * f,
     z: rz
   };
 }
@@ -1394,7 +1383,7 @@ function spawnBeam(wx, wy, wz, colorId, slotIdx) {
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
   const rectC = canvas.getBoundingClientRect();
-  const r = rotatePoint(wx - halfN, wy - halfN, wz - halfN, cosY, sinY, cosX, sinX);
+  const r = rotatePoint(wx - halfX, wy - halfY, wz - halfZ, cosY, sinY, cosX, sinX);
   const p = projectPoint(r.x, r.y, r.z);
   const sx = rectC.left + p.x * (rectC.width / canvas.width);
   const sy = rectC.top + p.y * (rectC.height / canvas.height);
@@ -1443,7 +1432,7 @@ function runAbsorbStep() {
           const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
           if (nr.z <= 0.15) continue;
           let blocked = false;
-          for (let step = 1; step < N; step++) {
+          for (let step = 1; step < NX; step++) {
             if (getCell(v.x + dx * step, v.y + dy * step, v.z + dz * step) !== 0) {
               blocked = true;
               break;
@@ -1454,7 +1443,7 @@ function runAbsorbStep() {
       }
       if (!canSee) continue;
 
-      const r = rotatePoint(v.x - halfN, v.y - halfN, v.z - halfN, cosY, sinY, cosX, sinX);
+      const r = rotatePoint(v.x - halfX, v.y - halfY, v.z - halfZ, cosY, sinY, cosX, sinX);
       candidates.push({ v, depth: r.z });
     }
 
@@ -1467,7 +1456,7 @@ function runAbsorbStep() {
 
       spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
       grid[idxOf(v.x, v.y, v.z)] = 0;
-      touchedColumns.add(v.x + v.z * N);
+      touchedColumns.add(v.x + v.z * NX);
       remainCount--;
       s.count--;
       absorbed++;
@@ -1520,8 +1509,8 @@ function runAbsorbStep() {
 
   if (touchedColumns.size > 0) {
     touchedColumns.forEach(code => {
-      const x = code % N;
-      const z = (code - x) / N;
+      const x = code % NX;
+      const z = (code - x) / NX;
       applyColumnGravity(x, z);
     });
     rebuildExposedCache();
@@ -1574,7 +1563,7 @@ function drawScene() {
   for (let i = 0; i < exposedList.length; i++) {
     const v = exposedList[i];
     const baseRgb = COLORS[v.c].rgb;
-    const vx0 = v.x - halfN, vy0 = v.y - halfN, vz0 = v.z - halfN;
+    const vx0 = v.x - halfX, vy0 = v.y - halfY, vz0 = v.z - halfZ;
 
     for (let fIdx = 0; fIdx < 6; fIdx++) {
       const f = CUBE_FACES[fIdx];
