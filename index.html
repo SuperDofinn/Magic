@@ -49,6 +49,7 @@
     font-weight: 700;
     gap: 5px;
     z-index: 10;
+    flex-shrink: 0;
   }
   .badge {
     background: rgba(255,255,255,0.25);
@@ -87,11 +88,13 @@
     background: rgba(0,0,0,0.25);
     color: rgba(255,255,255,0.75);
   }
+  /* 主角 3D 魔術方塊區域：佔畫面近 1/2 */
   #stage {
     position: relative;
     width: 100%;
-    max-width: 440px;
-    height: 255px;
+    max-width: 460px;
+    height: 44vh;
+    min-height: 290px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -99,6 +102,7 @@
     flex-shrink: 0;
   }
   #cubeCanvas { width: 100%; height: 100%; pointer-events: none; }
+
   .slots-wrap {
     width: 100%;
     max-width: 460px;
@@ -113,10 +117,9 @@
     transition: all 0.2s ease;
     flex-shrink: 0;
   }
-  .slots-wrap.has-temp {
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
-  }
+  .slots-wrap.cols-7 { grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .slots-wrap.cols-8 { grid-template-columns: repeat(8, 1fr); gap: 3px; padding: 5px; }
+  .slots-wrap.cols-9 { grid-template-columns: repeat(9, 1fr); gap: 2px; padding: 4px; }
   .slot {
     aspect-ratio: 0.85;
     background: rgba(255,255,255,0.72);
@@ -155,7 +158,9 @@
     justify-content: center;
     pointer-events: none;
   }
-  .slots-wrap.has-temp .joystick { transform: scale(0.86); }
+  .slots-wrap.cols-7 .joystick { transform: scale(0.86); }
+  .slots-wrap.cols-8 .joystick { transform: scale(0.75); }
+  .slots-wrap.cols-9 .joystick { transform: scale(0.66); }
   .joystick .base {
     width: 28px;
     height: 12px;
@@ -245,10 +250,7 @@
     max-width: 460px;
     z-index: 30;
     position: relative;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
+    flex-shrink: 0;
     margin-top: 4px;
   }
   .pool-label {
@@ -266,15 +268,13 @@
     padding: 6px 5px;
     background: rgba(255,255,255,0.18);
     border-radius: 14px;
-    overflow-y: auto;
-    max-height: 100%;
   }
-  .pool-col { display: flex; flex-direction: column; gap: 5px; }
+  .pool-col { display: flex; flex-direction: column; gap: 6px; }
   .pool-item {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 48px;
+    height: 52px;
     background: rgba(255,255,255,0.72);
     border-radius: 12px;
     border: none;
@@ -282,7 +282,7 @@
     transition: transform 0.08s;
     touch-action: manipulation;
   }
-  .pool-item .joystick { transform: scale(0.82); }
+  .pool-item .joystick { transform: scale(0.86); }
   .pool-item.selectable {
     background: rgba(255,255,255,0.95);
     cursor: pointer;
@@ -299,7 +299,6 @@
     transform: translateY(2px) scale(0.95);
     box-shadow: 0 1px 0 rgba(0,0,0,0.16);
   }
-  /* 後排也維持明亮清楚好看顏色，僅透過無邊框與略小層次區分不可點擊 */
   .pool-item.locked {
     background: rgba(255,255,255,0.68);
     cursor: not-allowed;
@@ -361,26 +360,24 @@
 </div>
 
 <div id="stage">
-  <canvas id="cubeCanvas" width="440" height="255"></canvas>
+  <canvas id="cubeCanvas" width="460" height="380"></canvas>
 </div>
 
 <div class="slots-wrap" id="slots"></div>
 
 <div class="pool-wrap">
-  <div class="pool-label">▼ 僅第一排亮框發光可點擊（下方 6 排皆清晰顯示顏色）</div>
+  <div class="pool-label">▼ 僅第一排亮框發光可點擊（下方 3 排皆清晰顯示顏色）</div>
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.9</div>
+<div class="version-tag">v1.0.10</div>
 
 <div class="modal" id="modal">
   <div class="modal-box">
     <h2 id="modalTitle">過關！</h2>
     <p id="modalDesc">太紓壓了！</p>
     <div class="modal-actions">
-      <!-- 左邊：重玩 -->
       <button id="modalReplayBtn" onclick="initGame()">重玩</button>
-      <!-- 右邊：救援或先關閉再試試 -->
       <button id="modalRightBtn" class="rescue-action" style="display:none;" onclick="handleModalRightBtn()">使用救援</button>
     </div>
   </div>
@@ -539,8 +536,7 @@ function playSound(type) {
 
 let slots = Array(6).fill(null);
 let rescueLeft = 3;
-let tempSlotActive = false;
-let tempSlotUsed = false;
+let tempSlotUsedFlags = []; // 記錄每個暫時格（索引對應 slots.length - 7）是否已被使用過
 let columns = [[], [], [], [], []];
 const rotX = -0.32;
 let rotY = 0;
@@ -566,7 +562,7 @@ function closeModal() {
 }
 
 function handleModalRightBtn() {
-  if (rescueLeft > 0 && !tempSlotActive && !gameOver) {
+  if (rescueLeft > 0 && !gameOver) {
     activateRescue();
   } else {
     closeModal();
@@ -598,18 +594,18 @@ function spawnMergeFx(slotIdx, colorHex) {
 
 function updateRescueBtn() {
   const btn = document.getElementById('rescueBtn');
-  btn.textContent = tempSlotActive ? '救援中' : `救援 (${rescueLeft})`;
-  btn.disabled = rescueLeft <= 0 || tempSlotActive || gameOver;
+  btn.textContent = `救援 (${rescueLeft})`;
+  btn.disabled = rescueLeft <= 0 || gameOver;
 }
 
+// 支援連續救援：6 -> 7 -> 8 -> 9 格疊加
 function activateRescue() {
-  if (rescueLeft <= 0 || tempSlotActive || gameOver) return;
+  if (rescueLeft <= 0 || gameOver) return;
   rescueLeft--;
-  tempSlotActive = true;
-  tempSlotUsed = false;
   stuckSteps = 0;
   deadlockWarned = false;
   slots.push(null);
+  tempSlotUsedFlags.push(false);
   playSound('tap');
   closeModal();
   buildSlotNodes();
@@ -617,36 +613,54 @@ function activateRescue() {
   updateRescueBtn();
 }
 
-function checkCloseTempSlot() {
-  if (!tempSlotActive || slots.length !== 7) return false;
-  if (slots[6] !== null) {
-    const frontEmpty = slots.slice(0, 6).findIndex(s => s === null);
-    if (frontEmpty !== -1) {
-      slots[frontEmpty] = slots[6];
-      slots[6] = null;
-      tempSlotUsed = true;
+function checkCloseTempSlots() {
+  if (slots.length <= 6) return false;
+  let closedAny = false;
+
+  // 若前面有空位、且暫時格有搖桿，自動往前遞補
+  for (let i = 6; i < slots.length; i++) {
+    if (slots[i] !== null) {
+      const frontEmpty = slots.slice(0, i).findIndex(s => s === null);
+      if (frontEmpty !== -1) {
+        slots[frontEmpty] = slots[i];
+        slots[i] = null;
+        tempSlotUsedFlags[i - 6] = true;
+      }
     }
   }
-  if (tempSlotUsed && slots[6] === null) {
-    slots.pop();
-    tempSlotActive = false;
-    tempSlotUsed = false;
+
+  // 從最右邊開始收回「已使用過且目前為空」的暫時格
+  while (slots.length > 6) {
+    const lastIdx = slots.length - 1;
+    const flagIdx = lastIdx - 6;
+    if (tempSlotUsedFlags[flagIdx] && slots[lastIdx] === null) {
+      slots.pop();
+      tempSlotUsedFlags.pop();
+      closedAny = true;
+    } else {
+      break;
+    }
+  }
+
+  if (closedAny) {
     buildSlotNodes();
     updateRescueBtn();
-    return true;
   }
-  return false;
+  return closedAny;
 }
 
 function buildSlotNodes() {
   const slotsEl = document.getElementById('slots');
-  slotsEl.classList.toggle('has-temp', tempSlotActive);
+  slotsEl.classList.remove('cols-7', 'cols-8', 'cols-9');
+  if (slots.length >= 7) {
+    slotsEl.classList.add(`cols-${Math.min(9, slots.length)}`);
+  }
   slotsEl.innerHTML = '';
   slotNodes = [];
   for (let i = 0; i < slots.length; i++) {
     const div = document.createElement('div');
     div.id = `slot-${i}`;
-    div.className = 'slot' + (tempSlotActive && i === 6 ? ' temp-slot' : '');
+    div.className = 'slot' + (i >= 6 ? ' temp-slot' : '');
     slotsEl.appendChild(div);
     slotNodes.push(div);
   }
@@ -656,8 +670,7 @@ function initGame() {
   grid.fill(0);
   slots = Array(6).fill(null);
   rescueLeft = 3;
-  tempSlotActive = false;
-  tempSlotUsed = false;
+  tempSlotUsedFlags = [];
   columns = [[], [], [], [], []];
   beams = [];
   particles = [];
@@ -696,7 +709,6 @@ function initGame() {
   }
   rebuildExposedCache();
 
-  // 每個按鈕的數字分佈控制在 150 ~ 250 之間；最後剩餘不足 150 的部分併成最後一支
   const rawPool = [];
   for (let c = 1; c <= 7; c++) {
     let rem = colorTotals[c];
@@ -715,7 +727,6 @@ function initGame() {
     }
   }
 
-  // 計算每個顏色「靠近底部」的權重
   const colorWeights = [0, 0, 0, 0, 0, 0, 0, 0];
   for (let y = 0; y < N; y++) {
     const layerWeight = Math.pow(y + 1, 2);
@@ -798,7 +809,7 @@ function renderPool() {
   columns.forEach((col, colIdx) => {
     const colEl = document.createElement('div');
     colEl.className = 'pool-col';
-    for (let row = 0; row < 6; row++) {
+    for (let row = 0; row < 3; row++) {
       const item = col[row];
       if (!item) {
         const div = document.createElement('div');
@@ -839,10 +850,12 @@ function pickFromColumn(colIdx) {
   playSound('tap');
   const picked = col.shift();
   slots[emptyIdx] = { ...picked, spinning: false, merging: false };
-  if (tempSlotActive && emptyIdx === 6) tempSlotUsed = true;
+  if (emptyIdx >= 6) {
+    tempSlotUsedFlags[emptyIdx - 6] = true;
+  }
 
   checkMerge();
-  checkCloseTempSlot();
+  checkCloseTempSlots();
   syncSlotsUI();
   renderPool();
   setTimeout(() => { pickLock = false; }, 60);
@@ -893,7 +906,7 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
 }
 
 function projectPoint(rx, ry, rz) {
-  const scale = 5.6;
+  const scale = 8.2;
   const dist = 74;
   const f = dist / (dist - rz);
   return {
@@ -1007,7 +1020,7 @@ function runAbsorbStep() {
         rightBtn.style.display = 'inline-block';
         if (rescueLeft > 0) {
           document.getElementById('modalDesc').textContent =
-            `轉完一圈沒有可消除的顏色。你可以直接按右邊使用救援 (${rescueLeft})，或按左邊重玩。`;
+            `轉完一圈沒有可消除的顏色。你可以直接按右邊使用救援 (${rescueLeft}) 增加格子，或按左邊重玩。`;
           rightBtn.textContent = `使用救援 (${rescueLeft})`;
           rightBtn.className = 'rescue-action';
         } else {
@@ -1023,7 +1036,7 @@ function runAbsorbStep() {
     }
   }
 
-  if (checkCloseTempSlot()) changed = true;
+  if (checkCloseTempSlots()) changed = true;
 
   if (touchedColumns.size > 0) {
     touchedColumns.forEach(code => {
@@ -1115,7 +1128,6 @@ function drawScene() {
     ctx.stroke();
   }
 
-  // 特效層：光線 + 三合一合併圓環與星光粒子
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
   for (let i = beams.length - 1; i >= 0; i--) {
