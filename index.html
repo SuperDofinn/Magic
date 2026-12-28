@@ -341,7 +341,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.0.6</div>
+<div class="version-tag">v1.0.7</div>
 
 <div class="modal" id="modal">
   <div class="modal-box">
@@ -554,7 +554,6 @@ function activateRescue() {
 
 function checkCloseTempSlot() {
   if (!tempSlotActive || slots.length !== 7) return false;
-  // 若前面 6 格有空位、且第 7 格還有搖桿，自動往前遞補並收回暫時格
   if (slots[6] !== null) {
     const frontEmpty = slots.slice(0, 6).findIndex(s => s === null);
     if (frontEmpty !== -1) {
@@ -641,8 +640,38 @@ function initGame() {
       rem -= take;
     }
   }
-  rawPool.sort(() => Math.random() - 0.5);
-  rawPool.forEach((item, i) => columns[i % 5].push(item));
+
+  // 計算每個顏色「靠近底部」的權重（越靠近底層 y=22 分數越高）
+  const colorWeights = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (let y = 0; y < N; y++) {
+    const layerWeight = Math.pow(y + 1, 2);
+    for (let z = 0; z < N; z++) {
+      for (let x = 0; x < N; x++) {
+        const c = grid[idxOf(x, y, z)];
+        if (c !== 0) colorWeights[c] += layerWeight;
+      }
+    }
+  }
+  // 額外拉高黑色 (id: 7) 的初始出現機率
+  colorWeights[7] *= 1.8;
+
+  // 依據權重分數做加權隨機排序（保留隨機感，但底層多＆黑色的搖桿更容易排在前排）
+  const orderedPool = [];
+  while (rawPool.length > 0) {
+    let totalW = 0;
+    for (let i = 0; i < rawPool.length; i++) {
+      totalW += Math.max(1, colorWeights[rawPool[i].colorId]);
+    }
+    let r = Math.random() * totalW;
+    let pickIdx = 0;
+    for (let i = 0; i < rawPool.length; i++) {
+      r -= Math.max(1, colorWeights[rawPool[i].colorId]);
+      if (r <= 0) { pickIdx = i; break; }
+    }
+    orderedPool.push(rawPool.splice(pickIdx, 1)[0]);
+  }
+
+  orderedPool.forEach((item, i) => columns[i % 5].push(item));
 
   buildSlotNodes();
   syncSlotsUI();
