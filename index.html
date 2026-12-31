@@ -40,10 +40,10 @@
     letter-spacing: 0.4px;
   }
 
-  /* 自適應主容器：手機直向 */
+  /* 統一垂直排版：方塊在上、搖桿在下（電腦與手機皆適用） */
   .app-shell {
     width: 100%;
-    max-width: 480px;
+    max-width: 520px;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -56,7 +56,7 @@
   .stage-col {
     width: 100%;
     flex: 1;
-    min-height: 220px;
+    min-height: 240px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -70,37 +70,12 @@
     flex-shrink: 0;
   }
 
-  /* 桌面 / 寬螢幕平板：自動切換為左右雙欄自適應 */
   @media (min-width: 820px) {
-    body { padding: 18px 24px; }
-    .app-shell {
-      max-width: 1280px;
-      flex-direction: row;
-      align-items: center;
-      justify-content: center;
-      gap: 28px;
-    }
-    .stage-col {
-      flex: 1.25;
-      height: 100%;
-      min-height: 0;
-    }
-    .control-col {
-      flex: 0.95;
-      max-width: 480px;
-      height: 100%;
-      justify-content: center;
-      gap: 14px;
-      background: rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(8px);
-      padding: 20px 18px;
-      border-radius: 26px;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
-    }
-    .pool-item { height: 60px !important; }
-    .top-bar { flex-wrap: wrap; gap: 8px; }
-    .btn { padding: 6px 11px !important; font-size: 12px !important; }
-    .badge { padding: 6px 12px !important; font-size: 13px !important; }
+    body { padding: 14px 16px; }
+    .app-shell { max-width: 560px; gap: 10px; }
+    .pool-item { height: 58px !important; }
+    .btn { padding: 6px 10px !important; font-size: 12px !important; }
+    .badge { padding: 6px 12px !important; font-size: 12px !important; }
   }
 
   .top-bar {
@@ -452,6 +427,17 @@
 <canvas id="fxCanvas"></canvas>
 
 <div class="app-shell">
+  <div class="top-bar">
+    <div class="badge" id="remainText">剩餘：103,823</div>
+    <div class="btn-group">
+      <button class="btn btn-level" onclick="openLevelModal()">關卡</button>
+      <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM</button>
+      <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌(3)</button>
+      <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援(3)</button>
+      <button class="btn" onclick="initGame()">重玩</button>
+    </div>
+  </div>
+
   <div class="stage-col">
     <div id="stage">
       <canvas id="cubeCanvas" width="460" height="390"></canvas>
@@ -459,17 +445,6 @@
   </div>
 
   <div class="control-col">
-    <div class="top-bar">
-      <div class="badge" id="remainText">剩餘：103,823</div>
-      <div class="btn-group">
-        <button class="btn btn-level" onclick="openLevelModal()">關卡</button>
-        <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM</button>
-        <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌(3)</button>
-        <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援(3)</button>
-        <button class="btn" onclick="initGame()">重玩</button>
-      </div>
-    </div>
-
     <div class="slots-wrap" id="slots"></div>
 
     <div class="pool-wrap">
@@ -479,7 +454,7 @@
   </div>
 </div>
 
-<div class="version-tag">v1.3.9</div>
+<div class="version-tag">v1.4.0</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -517,8 +492,8 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
     blackBoost: 1.8,
     camYOffset: 0,
-    ySquash: 0.82,
-    scale: 4.5,
+    ySquash: 0.94, // 恢復端正方體比例，不再壓扁
+    scale: 4.35,
     colors: [
       null,
       { id: 1, hex: '#e52521', rgb: [229, 37, 33],   darkText: false },
@@ -1009,17 +984,24 @@ const fxCanvas = document.getElementById('fxCanvas');
 const fxCtx = fxCanvas.getContext('2d');
 const canvas = document.getElementById('cubeCanvas');
 const ctx = canvas.getContext('2d');
+let stageCssW = 460;
+let stageCssH = 390;
 
+// 導入高解析度 DPR 自適應，解決手機版出現「一條一條」的摩爾紋/條紋問題
 function resizeAll() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   fxCanvas.width = window.innerWidth;
   fxCanvas.height = window.innerHeight;
   const stage = document.getElementById('stage');
   if (stage) {
-    const w = Math.max(240, Math.floor(stage.clientWidth));
-    const h = Math.max(220, Math.floor(stage.clientHeight));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+    stageCssW = Math.max(240, Math.floor(stage.clientWidth));
+    stageCssH = Math.max(220, Math.floor(stage.clientHeight));
+    const targetW = Math.round(stageCssW * dpr);
+    const targetH = Math.round(stageCssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
   }
 }
@@ -1437,21 +1419,20 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
 function projectPoint(rx, ry, rz) {
   const lvl = LEVELS[currentLevel];
   const baseScale = lvl.scale || 5.0;
-  const fitFactor = Math.min(canvas.width / 460, canvas.height / 390);
+  const fitFactor = Math.min(stageCssW / 460, stageCssH / 390);
   const scale = baseScale * fitFactor;
   const ySquash = lvl.ySquash || 1.0;
   const dist = 280;
   const f = dist / (dist - rz);
   return {
-    x: canvas.width / 2 + rx * scale * f,
-    y: canvas.height / 2 + (ry * ySquash - (lvl.camYOffset || 0)) * scale * f,
+    x: stageCssW / 2 + rx * scale * f,
+    y: stageCssH / 2 + (ry * ySquash - (lvl.camYOffset || 0)) * scale * f,
     z: rz
   };
 }
 
-// 退回第一次取消圓球的那個版本 (v1.3.2)：動態飛線毛線（無圓球）
 function spawnBeam(wx, wy, wz, colorId, slotIdx) {
-  if (beams.length > 80) return;
+  if (beams.length > 100) return;
   const slotEl = slotNodes[slotIdx];
   if (!slotEl) return;
   const rectS = slotEl.getBoundingClientRect();
@@ -1499,8 +1480,8 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  // 還原 v1.3.2 連續抽絲手感：每 3 幀吸 2 顆（約 5 秒吸完一支 200 搖桿）
-  const maxPerSlot = fastMode ? 12 : 2;
+  // 改回「整排一起吸」：每次把目前正面看得到的整排同色方塊（上限 14 顆）一起吸走
+  const maxPerSlot = fastMode ? 22 : 14;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
@@ -1562,7 +1543,7 @@ function runAbsorbStep() {
     const isFull = slots.every(s => s !== null);
     if (isFull && remainCount > 0) {
       stuckSteps++;
-      if (stuckSteps >= 120 && !deadlockWarned) {
+      if (stuckSteps >= 36 && !deadlockWarned) {
         deadlockWarned = true;
         document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
         document.getElementById('modalReplayBtn').textContent = '重玩';
@@ -1632,9 +1613,9 @@ const CUBE_FACES = [
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
   absorbTick++;
-  if (fastMode || absorbTick % 3 === 0) runAbsorbStep();
+  if (absorbTick % (fastMode ? 4 : 10) === 0) runAbsorbStep();
 
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.clearRect(0, 0, stageCssW, stageCssH);
   rotY += fastMode ? 0.026 : 0.013;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
@@ -1669,9 +1650,7 @@ function drawScene() {
 
   facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
 
-  const isClassic = currentLevel === 0;
-  ctx.lineWidth = isClassic ? 0.55 : 0.6;
-
+  // 移除深色網格 stroke，改用純色緊密填滿，消除手機高解析度下「一條一條」的摩爾紋
   for (let i = 0; i < facesToDraw.length; i++) {
     const f = facesToDraw[i];
     const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
@@ -1686,44 +1665,32 @@ function drawScene() {
     ctx.closePath();
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fill();
-    ctx.strokeStyle = `rgb(${(r * 0.92) | 0},${(g * 0.92) | 0},${(b * 0.92) | 0})`;
-    ctx.stroke();
-
-    if (f.shade >= 0.98) {
-      const gx = (f.pts[0].x + f.pts[1].x + f.pts[2].x + f.pts[3].x) * 0.25;
-      const gy = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.beginPath();
-      ctx.arc(gx - 0.5, gy - 0.5, isClassic ? 0.55 : 0.85, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  // 還原 v1.3.2 輕微柔和飄動的毛線絲線（無圓球）
+  // 柔和飄動毛線 + 同色高光圓球
   const rectC = canvas.getBoundingClientRect();
-  const scaleX = rectC.width / canvas.width;
-  const scaleY = rectC.height / canvas.height;
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
-    bm.t += 0.045;
+    bm.t += 0.055;
     if (bm.t >= 1) { beams.splice(i, 1); continue; }
 
     const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
     const p = projectPoint(r.x, r.y, r.z);
-    const sx = rectC.left + p.x * scaleX;
-    const sy = rectC.top + p.y * scaleY;
+    const sx = rectC.left + p.x * (rectC.width / stageCssW);
+    const sy = rectC.top + p.y * (rectC.height / stageCssH);
 
     fxCtx.save();
-    fxCtx.globalAlpha = Math.max(0, 1 - bm.t * 0.9);
+    fxCtx.globalAlpha = Math.max(0, 1 - bm.t * 0.85);
     fxCtx.strokeStyle = bm.color;
-    fxCtx.lineWidth = 3.2 * (1 - bm.t * 0.35);
+    fxCtx.lineWidth = 3.0 * (1 - bm.t * 0.35);
     fxCtx.lineCap = 'round';
     fxCtx.lineJoin = 'round';
 
     fxCtx.beginPath();
     const steps = 10;
+    let ballX = sx, ballY = sy;
     for (let s = 0; s <= steps; s++) {
       const f = s / steps;
       const baseX = sx + (bm.tx - sx) * f;
@@ -1736,6 +1703,21 @@ function drawScene() {
       else fxCtx.lineTo(px, py);
     }
     fxCtx.stroke();
+
+    // 計算同色圓球在毛線路徑上的目前位置
+    const bf = bm.t;
+    const bEnv = Math.sin(bf * Math.PI) * (1 - bm.t * 0.3);
+    ballX = sx + (bm.tx - sx) * bf + Math.sin(bf * 5.2 + bm.phase + bm.t * 6) * bm.amp * bEnv;
+    ballY = sy + (bm.ty - sy) * bf + Math.cos(bf * 4 + bm.phase) * 2.5 * bEnv;
+
+    fxCtx.fillStyle = bm.color;
+    fxCtx.beginPath();
+    fxCtx.arc(ballX, ballY, 4.6, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.fillStyle = 'rgba(255,255,255,0.48)';
+    fxCtx.beginPath();
+    fxCtx.arc(ballX - 1.3, ballY - 1.3, 1.4, 0, Math.PI * 2);
+    fxCtx.fill();
     fxCtx.restore();
   }
 
