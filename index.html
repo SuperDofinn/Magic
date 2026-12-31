@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-<title>萬格 3D 魔術方塊 - 世界地標版</title>
+<title>十萬格 3D 魔術方塊 - 世界地標版</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
   body {
@@ -383,7 +383,7 @@
 <canvas id="fxCanvas"></canvas>
 
 <div class="top-bar">
-  <div class="badge" id="remainText">剩餘：12,167</div>
+  <div class="badge" id="remainText">剩餘：103,823</div>
   <div class="btn-group">
     <button class="btn btn-level" onclick="openLevelModal()">關卡</button>
     <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM</button>
@@ -404,7 +404,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.2.4</div>
+<div class="version-tag">v1.3.0</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -428,24 +428,22 @@
 </div>
 
 <script>
-// 擴大為 29 x 41 x 29，讓皇宮能容納 15,000 ~ 20,000 格
-const NX = 29;
-const NY = 41;
-const NZ = 29;
+// 擴充為 47 x 47 x 47，讓經典魔方突破 100,000 顆 (47^3 = 103,823)
+const NX = 47;
+const NY = 47;
+const NZ = 47;
 const TOTAL_CELLS = NX * NY * NZ;
 const BOTTOM_Y = NY - 1;
-const LINE1 = 7;
-const LINE2 = 15;
 
 const LEVELS = [
   {
     id: 0,
     name: '經典魔方',
-    tag: '12,167 格 · 7色',
+    tag: '103,823 格 · 7色',
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
     blackBoost: 1.8,
-    camYOffset: 8,
-    scale: 8.2,
+    camYOffset: 0,
+    scale: 4.1,
     colors: [
       null,
       { id: 1, hex: '#e52521', rgb: [229, 37, 33],   darkText: false },
@@ -463,19 +461,19 @@ const LEVELS = [
     tag: '跨色系9色 · 高辨識',
     bg: 'linear-gradient(135deg, #ffd194 0%, #e67e22 55%, #b33939 100%)',
     blackBoost: 1.0,
-    camYOffset: 5,
-    scale: 6.4,
+    camYOffset: 6,
+    scale: 6.2,
     colors: [
       null,
-      { id: 1, hex: '#fff5e6', rgb: [255, 245, 230], darkText: true  }, // 奶白大理石
-      { id: 2, hex: '#f7d794', rgb: [247, 215, 148], darkText: true  }, // 暖米黃
-      { id: 3, hex: '#ffbe0b', rgb: [255, 190, 11],  darkText: true  }, // 琥珀金
-      { id: 4, hex: '#ff7f11', rgb: [255, 127, 17],  darkText: false }, // 亮橘
-      { id: 5, hex: '#d64933', rgb: [214, 73, 51],   darkText: false }, // 赤陶紅橘
-      { id: 6, hex: '#9c6644', rgb: [156, 102, 68],  darkText: false }, // 赭石褐
-      { id: 7, hex: '#582f0e', rgb: [88, 47, 14],    darkText: false }, // 深咖啡
-      { id: 8, hex: '#2a9d8f', rgb: [42, 157, 143],  darkText: false }, // 青銅綠門飾
-      { id: 9, hex: '#3d405b', rgb: [61, 64, 91],    darkText: false }  // 石灰藍陰影
+      { id: 1, hex: '#fff5e6', rgb: [255, 245, 230], darkText: true  },
+      { id: 2, hex: '#f7d794', rgb: [247, 215, 148], darkText: true  },
+      { id: 3, hex: '#ffbe0b', rgb: [255, 190, 11],  darkText: true  },
+      { id: 4, hex: '#ff7f11', rgb: [255, 127, 17],  darkText: false },
+      { id: 5, hex: '#d64933', rgb: [214, 73, 51],   darkText: false },
+      { id: 6, hex: '#9c6644', rgb: [156, 102, 68],  darkText: false },
+      { id: 7, hex: '#582f0e', rgb: [88, 47, 14],    darkText: false },
+      { id: 8, hex: '#2a9d8f', rgb: [42, 157, 143],  darkText: false },
+      { id: 9, hex: '#3d405b', rgb: [61, 64, 91],    darkText: false }
     ]
   },
   {
@@ -484,18 +482,18 @@ const LEVELS = [
     tag: '~8,000 格 · 8色高對比',
     bg: 'linear-gradient(135deg, #74b9ff 0%, #0984e3 55%, #192a56 100%)',
     blackBoost: 1.0,
-    camYOffset: 1,
-    scale: 6.0,
+    camYOffset: 4,
+    scale: 5.8,
     colors: [
       null,
-      { id: 1, hex: '#f1f2f6', rgb: [241, 242, 246], darkText: true  }, // 冰晶白邊框
-      { id: 2, hex: '#70d6ff', rgb: [112, 214, 255], darkText: true  }, // 亮天藍
-      { id: 3, hex: '#00b4d8', rgb: [0, 180, 216],   darkText: false }, // 翡翠青藍玻璃
-      { id: 4, hex: '#0077b6', rgb: [0, 119, 182],   darkText: false }, // 經典寶藍
-      { id: 5, hex: '#3f37c9', rgb: [63, 55, 201],   darkText: false }, // 靛紫藍
-      { id: 6, hex: '#636e72', rgb: [99, 110, 114],  darkText: false }, // 灰藍銅錢腰帶
-      { id: 7, hex: '#03045e', rgb: [3, 4, 94],      darkText: false }, // 深海暗藍核心
-      { id: 8, hex: '#ffd166', rgb: [255, 209, 102], darkText: true  }  // 金色燈飾/頂飾
+      { id: 1, hex: '#f1f2f6', rgb: [241, 242, 246], darkText: true  },
+      { id: 2, hex: '#70d6ff', rgb: [112, 214, 255], darkText: true  },
+      { id: 3, hex: '#00b4d8', rgb: [0, 180, 216],   darkText: false },
+      { id: 4, hex: '#0077b6', rgb: [0, 119, 182],   darkText: false },
+      { id: 5, hex: '#3f37c9', rgb: [63, 55, 201],   darkText: false },
+      { id: 6, hex: '#636e72', rgb: [99, 110, 114],  darkText: false },
+      { id: 7, hex: '#03045e', rgb: [3, 4, 94],      darkText: false },
+      { id: 8, hex: '#ffd166', rgb: [255, 209, 102], darkText: true  }
     ]
   },
   {
@@ -504,8 +502,8 @@ const LEVELS = [
     tag: '紅系8色',
     bg: 'linear-gradient(135deg, #ff9ff3 0%, #ee5253 55%, #6f1e51 100%)',
     blackBoost: 1.0,
-    camYOffset: 4,
-    scale: 6.5,
+    camYOffset: 5,
+    scale: 6.2,
     colors: [
       null,
       { id: 1, hex: '#ffe2e2', rgb: [255, 226, 226], darkText: true  },
@@ -524,18 +522,18 @@ const LEVELS = [
     tag: '15,000+ 格 · 藍頂宮殿',
     bg: 'linear-gradient(135deg, #dfe6e9 0%, #b2bec3 50%, #636e72 100%)',
     blackBoost: 1.0,
-    camYOffset: 6,
+    camYOffset: 7,
     scale: 5.5,
     colors: [
       null,
-      { id: 1, hex: '#ffffff', rgb: [255, 255, 255], darkText: true  }, // 純白主牆與階梯
-      { id: 2, hex: '#f4e4bc', rgb: [244, 228, 188], darkText: true  }, // 暖沙金米白
-      { id: 3, hex: '#d4a373', rgb: [212, 163, 115], darkText: true  }, // 淡金鑲邊/露臺
-      { id: 4, hex: '#95a5a6', rgb: [149, 165, 166], darkText: false }, // 淺石灰藍基座
-      { id: 5, hex: '#576574', rgb: [87, 101, 116],  darkText: false }, // 深石灰拱門/核心
-      { id: 6, hex: '#00a8ff', rgb: [0, 168, 255],   darkText: false }, // 天空藍小穹頂
-      { id: 7, hex: '#192a56', rgb: [25, 42, 86],    darkText: false }, // 皇家深藍主穹頂
-      { id: 8, hex: '#00d2d3', rgb: [0, 210, 211],   darkText: true  }  // 寶石青藍尖頂
+      { id: 1, hex: '#ffffff', rgb: [255, 255, 255], darkText: true  },
+      { id: 2, hex: '#f4e4bc', rgb: [244, 228, 188], darkText: true  },
+      { id: 3, hex: '#d4a373', rgb: [212, 163, 115], darkText: true  },
+      { id: 4, hex: '#95a5a6', rgb: [149, 165, 166], darkText: false },
+      { id: 5, hex: '#576574', rgb: [87, 101, 116],  darkText: false },
+      { id: 6, hex: '#00a8ff', rgb: [0, 168, 255],   darkText: false },
+      { id: 7, hex: '#192a56', rgb: [25, 42, 86],    darkText: false },
+      { id: 8, hex: '#00d2d3', rgb: [0, 210, 211],   darkText: true  }
     ]
   },
   {
@@ -544,8 +542,8 @@ const LEVELS = [
     tag: '綠棕8色 · 立體巨枝',
     bg: 'linear-gradient(135deg, #a8e063 0%, #56ab2f 55%, #2e6b21 100%)',
     blackBoost: 1.0,
-    camYOffset: 6,
-    scale: 6.8,
+    camYOffset: 7,
+    scale: 6.4,
     colors: [
       null,
       { id: 1, hex: '#4a2e1b', rgb: [74, 46, 27],    darkText: false },
@@ -602,37 +600,37 @@ function applyColumnGravity(x, z) {
 
 function buildLevelGrid(lvl) {
   grid.fill(0);
-  const cx = Math.floor(NX / 2); // 14
-  const cz = Math.floor(NZ / 2); // 14
+  const cx = Math.floor(NX / 2); // 23
+  const cz = Math.floor(NZ / 2); // 23
 
   if (lvl === 0) {
-    // 經典魔方：置於底部中央 23x23x23
-    const xOff = 3, zOff = 3, yOff = NY - 23;
-    for (let z = 0; z < 23; z++) {
-      for (let y = 0; y < 23; y++) {
-        for (let x = 0; x < 23; x++) {
+    // 經典魔方：47 x 47 x 47 = 103,823 顆（# 字黑牆 + 內外層異色）
+    const L1 = 15, L2 = 31;
+    for (let z = 0; z < NZ; z++) {
+      for (let y = 0; y < NY; y++) {
+        for (let x = 0; x < NX; x++) {
           const isBlackLine =
-            x === LINE1 || x === LINE2 ||
-            y === LINE1 || y === LINE2 ||
-            z === LINE1 || z === LINE2;
+            x === L1 || x === L1 + 1 || x === L2 || x === L2 + 1 ||
+            y === L1 || y === L1 + 1 || y === L2 || y === L2 + 1 ||
+            z === L1 || z === L1 + 1 || z === L2 || z === L2 + 1;
           let c;
           if (isBlackLine) {
             c = 7;
           } else {
-            const bx = x < LINE1 ? 0 : (x < LINE2 ? 1 : 2);
-            const by = y < LINE1 ? 0 : (y < LINE2 ? 1 : 2);
-            const bz = z < LINE1 ? 0 : (z < LINE2 ? 1 : 2);
+            const bx = x < L1 ? 0 : (x < L2 ? 1 : 2);
+            const by = y < L1 ? 0 : (y < L2 ? 1 : 2);
+            const bz = z < L1 ? 0 : (z < L2 ? 1 : 2);
             const baseColor = LAYER_COLOR_MAPS[by][bz][bx];
-            const distEdge = Math.min(x, 22 - x, y, 22 - y, z, 22 - z);
-            const shell = distEdge === 0 ? 0 : (distEdge <= 3 ? 1 : (distEdge <= 7 ? 2 : 3));
+            const distEdge = Math.min(x, NX - 1 - x, y, NY - 1 - y, z, NZ - 1 - z);
+            const shell = distEdge === 0 ? 0 : (distEdge <= 6 ? 1 : (distEdge <= 13 ? 2 : 3));
             c = ((baseColor - 1 + shell * 2) % 6) + 1;
           }
-          setCell(x + xOff, y + yOff, z + zOff, c);
+          grid[idxOf(x, y, z)] = c;
         }
       }
     }
   } else if (lvl === 1) {
-    // 比薩斜塔 (測試中)：跨色系 9 色高辨識
+    // 比薩斜塔 (測試中)
     fillBox(cx - 10, cx + 10, BOTTOM_Y - 3, BOTTOM_Y, cz - 10, cz + 10, 7);
     fillBox(cx - 9, cx + 9, BOTTOM_Y - 4, BOTTOM_Y - 4, cz - 9, cz + 9, 6);
     for (let y = 0; y < 28; y++) {
@@ -655,10 +653,9 @@ function buildLevelGrid(lvl) {
     }
     fillBox(cx + 1, cx + 3, BOTTOM_Y - 35, BOTTOM_Y - 33, cz - 1, cz + 1, 8);
   } else if (lvl === 2) {
-    // 台北 101 大樓 (測試中)：~8,000 格，8 色高對比，增高 8 節竹節
-    // 1. 梯形基座 (y: 34..40)
-    for (let y = 34; y <= 40; y++) {
-      const r = y >= 38 ? 8 : (y >= 36 ? 7 : 6);
+    // 台北 101 大樓 (測試中)
+    for (let y = BOTTOM_Y - 6; y <= BOTTOM_Y; y++) {
+      const r = y >= BOTTOM_Y - 2 ? 8 : (y >= BOTTOM_Y - 4 ? 7 : 6);
       for (let z = cz - r; z <= cz + r; z++) {
         for (let x = cx - r; x <= cx + r; x++) {
           const dX = Math.abs(x - cx), dZ = Math.abs(z - cz);
@@ -672,16 +669,14 @@ function buildLevelGrid(lvl) {
         }
       }
     }
-    // 2. 灰藍銅錢腰帶 (y: 33) + 金色燈飾
-    fillBox(cx - 6, cx + 6, 33, 33, cz - 6, cz + 6, 6);
-    fillBox(cx - 1, cx + 1, 33, 33, cz + 7, cz + 7, 8);
-    fillBox(cx - 1, cx + 1, 33, 33, cz - 7, cz - 7, 8);
-    fillBox(cx + 7, cx + 7, 33, 33, cz - 1, cz + 1, 8);
-    fillBox(cx - 7, cx - 7, 33, 33, cz - 1, cz + 1, 8);
+    fillBox(cx - 6, cx + 6, BOTTOM_Y - 7, BOTTOM_Y - 7, cz - 6, cz + 6, 6);
+    fillBox(cx - 1, cx + 1, BOTTOM_Y - 7, BOTTOM_Y - 7, cz + 7, cz + 7, 8);
+    fillBox(cx - 1, cx + 1, BOTTOM_Y - 7, BOTTOM_Y - 7, cz - 7, cz - 7, 8);
+    fillBox(cx + 7, cx + 7, BOTTOM_Y - 7, BOTTOM_Y - 7, cz - 1, cz + 1, 8);
+    fillBox(cx - 7, cx - 7, BOTTOM_Y - 7, BOTTOM_Y - 7, cz - 1, cz + 1, 8);
 
-    // 3. 完整 8 節倒梯形竹節外擴塔身 (y: 9..32)
     for (let seg = 0; seg < 8; seg++) {
-      const yBot = 32 - seg * 3;
+      const yBot = BOTTOM_Y - 8 - seg * 3;
       const yMid = yBot - 1;
       const yTop = yBot - 2;
       [yBot, yMid, yTop].forEach((y, stepIdx) => {
@@ -701,18 +696,17 @@ function buildLevelGrid(lvl) {
         }
       });
     }
-    // 4. 觀景台與金色尖塔 (y: 2..8)
-    fillBox(cx - 4, cx + 4, 8, 8, cz - 4, cz + 4, 6);
-    fillBox(cx - 3, cx + 3, 6, 7, cz - 3, cz + 3, 2);
-    fillBox(cx - 2, cx + 2, 5, 5, cz - 2, cz + 2, 8);
-    fillBox(cx - 1, cx + 1, 4, 4, cz - 1, cz + 1, 1);
-    fillBox(cx, cx, 1, 3, cz, cz, 8);
+    fillBox(cx - 4, cx + 4, BOTTOM_Y - 32, BOTTOM_Y - 32, cz - 4, cz + 4, 6);
+    fillBox(cx - 3, cx + 3, BOTTOM_Y - 34, BOTTOM_Y - 33, cz - 3, cz + 3, 2);
+    fillBox(cx - 2, cx + 2, BOTTOM_Y - 35, BOTTOM_Y - 35, cz - 2, cz + 2, 8);
+    fillBox(cx - 1, cx + 1, BOTTOM_Y - 36, BOTTOM_Y - 36, cz - 1, cz + 1, 1);
+    fillBox(cx, cx, BOTTOM_Y - 39, BOTTOM_Y - 37, cz, cz, 8);
   } else if (lvl === 3) {
     // 雙子星大樓 (測試中)
-    const xOff = 3, zOff = 3;
-    fillBox(xOff, xOff + 22, 34, 40, zOff, zOff + 22, 8);
-    for (let y = 7; y <= 33; y++) {
-      const tier = Math.floor((33 - y) / 5);
+    const xOff = cx - 11, zOff = cz - 11;
+    fillBox(xOff, xOff + 22, BOTTOM_Y - 6, BOTTOM_Y, zOff, zOff + 22, 8);
+    for (let y = BOTTOM_Y - 33; y <= BOTTOM_Y - 7; y++) {
+      const tier = Math.floor((BOTTOM_Y - 7 - y) / 5);
       const colMain = 4 + (tier % 3);
       const colTrim = tier < 2 ? 3 : 2;
       fillBox(xOff + 1, xOff + 8, y, y, zOff + 3, zOff + 19, (y % 2 === 0) ? colMain : colMain + 1);
@@ -720,64 +714,50 @@ function buildLevelGrid(lvl) {
       fillBox(xOff + 1, xOff + 1, y, y, zOff + 8, zOff + 14, colTrim);
       fillBox(xOff + 21, xOff + 21, y, y, zOff + 8, zOff + 14, colTrim);
     }
-    fillBox(xOff + 9, xOff + 13, 20, 21, zOff + 8, zOff + 14, 1);
-    fillBox(xOff + 9, xOff + 13, 22, 22, zOff + 9, zOff + 13, 2);
-    fillBox(xOff + 3, xOff + 6, 5, 6, zOff + 8, zOff + 14, 2);
-    fillBox(xOff + 16, xOff + 19, 5, 6, zOff + 8, zOff + 14, 2);
+    fillBox(xOff + 9, xOff + 13, BOTTOM_Y - 20, BOTTOM_Y - 19, zOff + 8, zOff + 14, 1);
+    fillBox(xOff + 9, xOff + 13, BOTTOM_Y - 18, BOTTOM_Y - 18, zOff + 9, zOff + 13, 2);
+    fillBox(xOff + 3, xOff + 6, BOTTOM_Y - 35, BOTTOM_Y - 34, zOff + 8, zOff + 14, 2);
+    fillBox(xOff + 16, xOff + 19, BOTTOM_Y - 35, BOTTOM_Y - 34, zOff + 8, zOff + 14, 2);
   } else if (lvl === 4) {
-    // 阿拉伯皇宮 (測試中)：參考圖比例，15,000 ~ 20,000 格，藍頂宮殿
-    // 1. 寬大淺石灰藍基座 (y: 34..40)
-    fillBox(1, 27, 34, 40, 1, 27, 4);
-    fillBox(2, 26, 35, 39, 2, 26, 5); // 內核深石灰色
-
-    // 前置對稱雙側階梯與中央拱門
+    // 阿拉伯皇宮 (測試中)
+    const xOff = cx - 14, zOff = cz - 14, yOff = BOTTOM_Y - 40;
+    fillBox(xOff + 1, xOff + 27, yOff + 34, yOff + 40, zOff + 1, zOff + 27, 4);
+    fillBox(xOff + 2, xOff + 26, yOff + 35, yOff + 39, zOff + 2, zOff + 26, 5);
     for (let s = 0; s < 5; s++) {
-      fillBox(cx - 2 - s, cx + 2 + s, 34 + s, 40, 25, 28, 1);
+      fillBox(cx - 2 - s, cx + 2 + s, yOff + 34 + s, yOff + 40, zOff + 25, zOff + 28, 1);
     }
-    fillBox(cx - 1, cx + 1, 37, 40, 26, 28, 5); // 中央拱門洞
-
-    // 2. 一樓挑高大殿與三拱廊 (y: 25..33)
-    fillBox(3, 25, 25, 33, 3, 25, 1); // 純白外牆
-    fillBox(5, 23, 26, 32, 5, 23, 2); // 內核暖沙金米白
-    fillBox(7, 21, 27, 31, 7, 21, 5); // 最深核深石灰
-    // 淡金鑲邊腰線與二樓露臺護欄
-    fillBox(2, 26, 24, 24, 2, 26, 3);
-    fillBox(3, 25, 23, 23, 3, 25, 1);
-
-    // 3. 二樓宮殿中殿 (y: 16..22)
-    fillBox(6, 22, 16, 22, 6, 22, 1);
-    fillBox(8, 20, 17, 21, 8, 20, 2);
-    fillBox(5, 23, 15, 15, 5, 23, 3);
-
-    // 4. 中央巨型皇家深藍洋蔥穹頂 (y: 4..14)
-    const domeLayers = [
+    fillBox(cx - 1, cx + 1, yOff + 37, yOff + 40, zOff + 26, zOff + 28, 5);
+    fillBox(xOff + 3, xOff + 25, yOff + 25, yOff + 33, zOff + 3, zOff + 25, 1);
+    fillBox(xOff + 5, xOff + 23, yOff + 26, yOff + 32, zOff + 5, zOff + 23, 2);
+    fillBox(xOff + 7, xOff + 21, yOff + 27, yOff + 31, zOff + 7, zOff + 21, 5);
+    fillBox(xOff + 2, xOff + 26, yOff + 24, yOff + 24, zOff + 2, zOff + 26, 3);
+    fillBox(xOff + 3, xOff + 25, yOff + 23, yOff + 23, zOff + 3, zOff + 25, 1);
+    fillBox(xOff + 6, xOff + 22, yOff + 16, yOff + 22, zOff + 6, zOff + 22, 1);
+    fillBox(xOff + 8, xOff + 20, yOff + 17, yOff + 21, zOff + 8, zOff + 20, 2);
+    fillBox(xOff + 5, xOff + 23, yOff + 15, yOff + 15, zOff + 5, zOff + 23, 3);
+    [
       { y: 14, r: 7, c: 7 }, { y: 13, r: 8, c: 7 }, { y: 12, r: 8, c: 7 },
       { y: 11, r: 7, c: 6 }, { y: 10, r: 6, c: 7 }, { y: 9,  r: 5, c: 6 },
       { y: 8,  r: 4, c: 7 }, { y: 7,  r: 3, c: 8 }, { y: 6,  r: 2, c: 8 },
       { y: 5,  r: 1, c: 8 }, { y: 4,  r: 1, c: 1 }
-    ];
-    domeLayers.forEach(dl => {
-      fillBox(cx - dl.r, cx + dl.r, dl.y, dl.y, cz - dl.r, cz + dl.r, dl.c);
+    ].forEach(dl => {
+      fillBox(cx - dl.r, cx + dl.r, yOff + dl.y, yOff + dl.y, cz - dl.r, cz + dl.r, dl.c);
     });
-    fillBox(cx, cx, 1, 3, cz, cz, 8);
-
-    // 5. 四角高聳宣禮塔 (Minarets) + 天空藍穹頂
+    fillBox(cx, cx, yOff + 1, yOff + 3, cz, cz, 8);
     [{tx:1,tz:1},{tx:1,tz:25},{tx:25,tz:1},{tx:25,tz:25}].forEach(t => {
-      fillBox(t.tx, t.tx + 2, 12, 33, t.tz, t.tz + 2, 1);
-      fillBox(t.tx, t.tx + 2, 11, 11, t.tz, t.tz + 2, 3);
-      fillBox(t.tx, t.tx + 2, 9, 10, t.tz, t.tz + 2, 6);
-      fillBox(t.tx + 1, t.tx + 1, 6, 8, t.tz + 1, t.tz + 1, 8);
+      fillBox(xOff + t.tx, xOff + t.tx + 2, yOff + 12, yOff + 33, zOff + t.tz, zOff + t.tz + 2, 1);
+      fillBox(xOff + t.tx, xOff + t.tx + 2, yOff + 11, yOff + 11, zOff + t.tz, zOff + t.tz + 2, 3);
+      fillBox(xOff + t.tx, xOff + t.tx + 2, yOff + 9, yOff + 10, zOff + t.tz, zOff + t.tz + 2, 6);
+      fillBox(xOff + t.tx + 1, xOff + t.tx + 1, yOff + 6, yOff + 8, zOff + t.tz + 1, zOff + t.tz + 1, 8);
     });
-
-    // 6. 側翼與後側天空藍小圓頂
     [{dx:6,dz:14},{dx:22,dz:14},{dx:14,dz:6},{dx:14,dz:22}].forEach(sd => {
-      fillBox(sd.dx - 2, sd.dx + 2, 19, 22, sd.dz - 2, sd.dz + 2, 6);
-      fillBox(sd.dx - 1, sd.dx + 1, 17, 18, sd.dz - 1, sd.dz + 1, 8);
-      setCell(sd.dx, 16, sd.dz, 1);
+      fillBox(xOff + sd.dx - 2, xOff + sd.dx + 2, yOff + 19, yOff + 22, zOff + sd.dz - 2, zOff + sd.dz + 2, 6);
+      fillBox(xOff + sd.dx - 1, xOff + sd.dx + 1, yOff + 17, yOff + 18, zOff + sd.dz - 1, zOff + sd.dz + 1, 8);
+      setCell(xOff + sd.dx, yOff + 16, zOff + sd.dz, 1);
     });
   } else if (lvl === 5) {
     // 森林長老樹 (測試中)
-    const xOff = 3, zOff = 3, yOff = 18;
+    const xOff = cx - 11, zOff = cz - 11, yOff = BOTTOM_Y - 22;
     fillBox(xOff + 1, xOff + 21, yOff + 21, yOff + 22, zOff + 1, zOff + 21, 1);
     for (let y = 17; y <= 20; y++) {
       const r = 10 - (y - 17);
@@ -1163,18 +1143,16 @@ function initGame(levelIdx) {
     }
   }
 
-  // 依據「由低至高、由外而內」的遊戲歷程計算每種顏色的出現權重
+  // 依據「由低至高、由外而內」計算搖桿出現權重
   const colorWeights = new Array(maxColorId + 1).fill(0);
   const cx = (NX - 1) / 2;
   const cz = (NZ - 1) / 2;
   for (let y = 0; y < NY; y++) {
-    // 越靠近底部（y 越大）權重越高
     const heightWeight = Math.pow((y + 1) / NY, 2.2) * 10;
     for (let z = 0; z < NZ; z++) {
       for (let x = 0; x < NX; x++) {
         const c = grid[idxOf(x, y, z)];
         if (c === 0) continue;
-        // 越靠近外層、且已暴露在表面沒有被擋住的方塊，權重更高
         const radialDist = Math.max(Math.abs(x - cx), Math.abs(z - cz)) / cx;
         const exposedBoost = isExposedCoord(x, y, z) ? 2.6 : 0.45;
         colorWeights[c] += heightWeight * (0.4 + radialDist * 1.4) * exposedBoost;
@@ -1355,8 +1333,8 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
 
 function projectPoint(rx, ry, rz) {
   const lvl = LEVELS[currentLevel];
-  const scale = lvl.scale || 6.0;
-  const dist = 95;
+  const scale = lvl.scale || 5.0;
+  const dist = 120;
   const f = dist / (dist - rz);
   return {
     x: canvas.width / 2 + rx * scale * f,
@@ -1391,7 +1369,7 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  const maxPerSlot = fastMode ? 10 : 4;
+  const maxPerSlot = fastMode ? 12 : 4;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
@@ -1414,10 +1392,11 @@ function runAbsorbStep() {
       if (fastMode) {
         canSee = true;
       } else {
+        // 嚴格檢查是否「轉到玩家視線內」且前方無遮擋
         for (let dIdx = 0; dIdx < 4; dIdx++) {
           const [dx, dy, dz] = sideDirs[dIdx];
           const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
-          if (nr.z <= 0.15) continue;
+          if (nr.z <= 0.38) continue;
           let blocked = false;
           for (let step = 1; step < NX; step++) {
             if (getCell(v.x + dx * step, v.y + dy * step, v.z + dz * step) !== 0) {
@@ -1535,6 +1514,25 @@ const CUBE_FACES = [
   { verts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], shade: 0.62, dir: [ 0, 1, 0] }
 ];
 
+// 繪製像口香糖一樣微圓倒角與光澤的四邊形面
+function drawRoundedQuad(c, pts, radiusFactor) {
+  const n = 4;
+  c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const pPrev = pts[(i + n - 1) % n];
+    const pCurr = pts[i];
+    const pNext = pts[(i + 1) % n];
+    const sx = pCurr.x + (pPrev.x - pCurr.x) * radiusFactor;
+    const sy = pCurr.y + (pPrev.y - pCurr.y) * radiusFactor;
+    const ex = pCurr.x + (pNext.x - pCurr.x) * radiusFactor;
+    const ey = pCurr.y + (pNext.y - pCurr.y) * radiusFactor;
+    if (i === 0) c.moveTo(sx, sy);
+    else c.lineTo(sx, sy);
+    c.quadraticCurveTo(pCurr.x, pCurr.y, ex, ey);
+  }
+  c.closePath();
+}
+
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
   absorbTick++;
@@ -1575,26 +1573,37 @@ function drawScene() {
 
   facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
 
-  ctx.lineWidth = 0.5;
-  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+  const isClassic = currentLevel === 0;
   for (let i = 0; i < facesToDraw.length; i++) {
     const f = facesToDraw[i];
     const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
     const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
     const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
+
+    // 微圓倒角口香糖造型
+    drawRoundedQuad(ctx, f.pts, 0.18);
     ctx.fillStyle = `rgb(${r},${g},${b})`;
-    ctx.beginPath();
-    ctx.moveTo(f.pts[0].x, f.pts[0].y);
-    ctx.lineTo(f.pts[1].x, f.pts[1].y);
-    ctx.lineTo(f.pts[2].x, f.pts[2].y);
-    ctx.lineTo(f.pts[3].x, f.pts[3].y);
-    ctx.closePath();
     ctx.fill();
+
+    // 細微柔和邊光與口香糖光澤
+    ctx.strokeStyle = `rgba(255,255,255,${isClassic ? 0.14 : 0.20})`;
+    ctx.lineWidth = isClassic ? 0.45 : 0.6;
     ctx.stroke();
+
+    // 頂面／亮面加上非常微小的光澤反光點
+    if (f.shade >= 0.95) {
+      const gx = (f.pts[0].x + f.pts[1].x + f.pts[2].x + f.pts[3].x) * 0.25;
+      const gy = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.arc(gx - 0.6, gy - 0.6, isClassic ? 0.7 : 1.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
+  // 絲線 + 與方塊同色的圓球
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
     bm.t += 0.1;
@@ -1604,7 +1613,7 @@ function drawScene() {
     fxCtx.save();
     fxCtx.globalAlpha = 1 - bm.t * 0.85;
     fxCtx.strokeStyle = bm.color;
-    fxCtx.lineWidth = 4 * (1 - bm.t * 0.45);
+    fxCtx.lineWidth = 3.6 * (1 - bm.t * 0.45);
     fxCtx.lineCap = 'round';
     fxCtx.beginPath();
     fxCtx.moveTo(bm.sx, bm.sy);
@@ -1614,9 +1623,14 @@ function drawScene() {
     const u = 1 - bm.t;
     const px = u * u * bm.sx + 2 * u * bm.t * cx + bm.t * bm.t * bm.tx;
     const py = u * u * bm.sy + 2 * u * bm.t * cy + bm.t * bm.t * bm.ty;
-    fxCtx.fillStyle = '#fff';
+    // 改為配合所吸方塊顏色的圓球，加上一點口香糖高光
+    fxCtx.fillStyle = bm.color;
     fxCtx.beginPath();
-    fxCtx.arc(px, py, 5, 0, Math.PI * 2);
+    fxCtx.arc(px, py, 5.2, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.fillStyle = 'rgba(255,255,255,0.45)';
+    fxCtx.beginPath();
+    fxCtx.arc(px - 1.5, py - 1.5, 1.6, 0, Math.PI * 2);
     fxCtx.fill();
     fxCtx.restore();
   }
