@@ -73,8 +73,8 @@
     body { padding: 14px 16px; }
     .app-shell { max-width: 560px; gap: 10px; }
     .pool-item { height: 58px !important; }
-    .btn { padding: 6px 10px !important; font-size: 12px !important; }
-    .badge { padding: 6px 12px !important; font-size: 12px !important; }
+    .btn { padding: 6px 9px !important; font-size: 12px !important; }
+    .badge { padding: 6px 11px !important; font-size: 12px !important; }
   }
 
   .top-bar {
@@ -103,7 +103,7 @@
     border: none;
     color: #fff;
     font-weight: 700;
-    padding: 5px 7px;
+    padding: 5px 6px;
     border-radius: 20px;
     cursor: pointer;
     font-size: 11px;
@@ -115,6 +115,14 @@
   .btn:active { transform: scale(0.95); }
   .btn-level {
     background: linear-gradient(135deg, #a29bfe, #6c5ce7);
+    color: #fff;
+  }
+  .btn-fx {
+    background: linear-gradient(135deg, #2ed573, #10ac84);
+    color: #fff;
+  }
+  .btn-fx.cube-mode {
+    background: linear-gradient(135deg, #ff6b81, #ee5253);
     color: #fff;
   }
   .btn-shuffle {
@@ -429,6 +437,7 @@
   <div class="top-bar">
     <div class="badge" id="remainText">剩餘：103,823</div>
     <div class="btn-group">
+      <button class="btn btn-fx" id="fxModeBtn" onclick="toggleFxMode()">測試：毛線</button>
       <button class="btn btn-level" onclick="openLevelModal()">關卡</button>
       <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM</button>
       <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌(3)</button>
@@ -453,7 +462,7 @@
   </div>
 </div>
 
-<div class="version-tag">v1.4.3</div>
+<div class="version-tag">v1.4.4</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -477,15 +486,29 @@
 </div>
 
 <script>
+// === 吸附特效測試切換：'yarn' (實心毛線，無圓球) / 'cube' (小方塊一顆顆飛入) ===
+let absorbFxMode = 'yarn';
+function toggleFxMode() {
+  absorbFxMode = absorbFxMode === 'yarn' ? 'cube' : 'yarn';
+  const btn = document.getElementById('fxModeBtn');
+  if (absorbFxMode === 'cube') {
+    btn.textContent = '測試：吸方塊';
+    btn.classList.add('cube-mode');
+  } else {
+    btn.textContent = '測試：毛線';
+    btn.classList.remove('cube-mode');
+  }
+  playSound('tap');
+}
+
 // === 單顆方塊毛線貼圖微調區 ===
-const YARN_FACE_ALPHA = 0.50; // 每個方塊面上的毛線貼圖強度（建議 0.25 ~ 0.75）
-const YARN_TEX_SIZE = 24;     // 單顆方塊貼圖解析度（越小越省手機效能）
+const YARN_FACE_ALPHA = 0.50;
+const YARN_TEX_SIZE = 24;
 
 const yarnTileCanvas = document.createElement('canvas');
 yarnTileCanvas.width = YARN_TEX_SIZE;
 yarnTileCanvas.height = YARN_TEX_SIZE;
 
-// 產生單顆方塊用的 V 字針織紋理小圖
 function buildFallbackYarnTile() {
   const s = YARN_TEX_SIZE;
   const tc = yarnTileCanvas.getContext('2d');
@@ -497,7 +520,6 @@ function buildFallbackYarnTile() {
   const cx = s * 0.5;
   const topY = s * 0.16;
   const botY = s * 0.86;
-  // 陰影凹溝
   tc.strokeStyle = 'rgba(70, 58, 45, 0.75)';
   tc.lineWidth = s * 0.26;
   tc.beginPath();
@@ -506,7 +528,6 @@ function buildFallbackYarnTile() {
   tc.lineTo(s * 0.84, topY + s * 0.06);
   tc.stroke();
 
-  // 亮面 V 字毛線針腳
   tc.strokeStyle = 'rgba(255, 253, 248, 0.96)';
   tc.lineWidth = s * 0.22;
   tc.beginPath();
@@ -517,7 +538,6 @@ function buildFallbackYarnTile() {
 }
 buildFallbackYarnTile();
 
-// 若資料夾內有上傳 yarn.jpg，自動載入並縮小成單顆方塊貼圖
 const customYarnImg = new Image();
 customYarnImg.onload = () => {
   const tc = yarnTileCanvas.getContext('2d');
@@ -1491,7 +1511,9 @@ function spawnBeam(wx, wy, wz, colorId, slotIdx) {
     color: COLORS[colorId].hex,
     t: 0,
     phase: Math.random() * Math.PI * 2,
-    amp: 4 + Math.random() * 5
+    amp: 4 + Math.random() * 5,
+    rot: Math.random() * Math.PI * 2,
+    vRot: (Math.random() - 0.5) * 0.25
   });
 }
 
@@ -1706,7 +1728,6 @@ function drawScene() {
     const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
     const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
 
-    // 1. 先畫純色底面
     ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -1719,7 +1740,6 @@ function drawScene() {
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fill();
 
-    // 2. 用仿射矩陣把毛線貼圖精準貼在這顆方塊面上（跟著魔方旋轉）
     if (YARN_FACE_ALPHA > 0) {
       const a = (p1.x - p0.x) * invTex;
       const bM = (p1.y - p0.y) * invTex;
@@ -1741,11 +1761,11 @@ function drawScene() {
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  // 實心不透明毛線：斷掉就是尾巴從魔方縮短、整條被搖桿收走
+  // 依據測試切換按鈕渲染「實心毛線 (無圓球)」或「小方塊一顆顆吸入」
   const rectC = canvas.getBoundingClientRect();
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
-    bm.t += 0.06;
+    bm.t += 0.055;
     if (bm.t >= 1) { beams.splice(i, 1); continue; }
 
     const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
@@ -1753,37 +1773,51 @@ function drawScene() {
     const sx = rectC.left + p.x * (rectC.width / stageCssW);
     const sy = rectC.top + p.y * (rectC.height / stageCssH);
 
-    fxCtx.save();
-    fxCtx.globalAlpha = 1;
-    fxCtx.strokeStyle = bm.color;
-    fxCtx.lineWidth = 3.2;
-    fxCtx.lineCap = 'round';
-    fxCtx.lineJoin = 'round';
+    if (absorbFxMode === 'cube') {
+      // 小方塊一顆顆吸入模式
+      const f = bm.t;
+      const arcY = -Math.sin(f * Math.PI) * 36;
+      const sway = Math.sin(f * 3.5 + bm.phase) * 8 * Math.sin(f * Math.PI);
+      const cx = sx + (bm.tx - sx) * f + sway;
+      const cy = sy + (bm.ty - sy) * f + arcY;
+      const size = Math.max(4, 9.5 * (1 - f * 0.45));
+      bm.rot += bm.vRot;
 
-    const startF = bm.t;
-    const steps = 10;
-    fxCtx.beginPath();
-    for (let s = 0; s <= steps; s++) {
-      const f = startF + (1 - startF) * (s / steps);
-      const baseX = sx + (bm.tx - sx) * f;
-      const baseY = sy + (bm.ty - sy) * f;
-      const env = Math.sin(f * Math.PI);
-      const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
-      const px = baseX + sway;
-      const py = baseY + Math.cos(f * 4 + bm.phase) * 2.5 * env;
-      if (s === 0) fxCtx.moveTo(px, py);
-      else fxCtx.lineTo(px, py);
+      fxCtx.save();
+      fxCtx.translate(cx, cy);
+      fxCtx.rotate(bm.rot);
+      fxCtx.fillStyle = bm.color;
+      fxCtx.fillRect(-size / 2, -size / 2, size, size);
+      fxCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+      fxCtx.lineWidth = 1;
+      fxCtx.strokeRect(-size / 2, -size / 2, size, size);
+      fxCtx.restore();
+    } else {
+      // 實心毛線模式（已拔除同色圓球）
+      fxCtx.save();
+      fxCtx.globalAlpha = 1;
+      fxCtx.strokeStyle = bm.color;
+      fxCtx.lineWidth = 3.2;
+      fxCtx.lineCap = 'round';
+      fxCtx.lineJoin = 'round';
+
+      const startF = bm.t;
+      const steps = 10;
+      fxCtx.beginPath();
+      for (let s = 0; s <= steps; s++) {
+        const f = startF + (1 - startF) * (s / steps);
+        const baseX = sx + (bm.tx - sx) * f;
+        const baseY = sy + (bm.ty - sy) * f;
+        const env = Math.sin(f * Math.PI);
+        const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
+        const px = baseX + sway;
+        const py = baseY + Math.cos(f * 4 + bm.phase) * 2.5 * env;
+        if (s === 0) fxCtx.moveTo(px, py);
+        else fxCtx.lineTo(px, py);
+      }
+      fxCtx.stroke();
+      fxCtx.restore();
     }
-    fxCtx.stroke();
-
-    const bEnv = Math.sin(startF * Math.PI);
-    const ballX = sx + (bm.tx - sx) * startF + Math.sin(startF * 5.2 + bm.phase + bm.t * 6) * bm.amp * bEnv;
-    const ballY = sy + (bm.ty - sy) * startF + Math.cos(startF * 4 + bm.phase) * 2.5 * bEnv;
-    fxCtx.fillStyle = bm.color;
-    fxCtx.beginPath();
-    fxCtx.arc(ballX, ballY, 4.6, 0, Math.PI * 2);
-    fxCtx.fill();
-    fxCtx.restore();
   }
 
   for (let i = rings.length - 1; i >= 0; i--) {
