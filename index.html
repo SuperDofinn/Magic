@@ -462,9 +462,8 @@
   </div>
 </div>
 
-<div class="version-tag">v1.4.4</div>
+<div class="version-tag">v1.4.6</div>
 
-<!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
   <div class="modal-box">
     <h2>選擇關卡</h2>
@@ -473,7 +472,6 @@
   </div>
 </div>
 
-<!-- 結算 / 卡住提示視窗 -->
 <div class="modal" id="modal">
   <div class="modal-box">
     <h2 id="modalTitle">過關！</h2>
@@ -501,51 +499,7 @@ function toggleFxMode() {
   playSound('tap');
 }
 
-// === 單顆方塊毛線貼圖微調區 ===
-const YARN_FACE_ALPHA = 0.50;
-const YARN_TEX_SIZE = 24;
-
-const yarnTileCanvas = document.createElement('canvas');
-yarnTileCanvas.width = YARN_TEX_SIZE;
-yarnTileCanvas.height = YARN_TEX_SIZE;
-
-function buildFallbackYarnTile() {
-  const s = YARN_TEX_SIZE;
-  const tc = yarnTileCanvas.getContext('2d');
-  tc.fillStyle = '#e5dfd5';
-  tc.fillRect(0, 0, s, s);
-  tc.lineCap = 'round';
-  tc.lineJoin = 'round';
-
-  const cx = s * 0.5;
-  const topY = s * 0.16;
-  const botY = s * 0.86;
-  tc.strokeStyle = 'rgba(70, 58, 45, 0.75)';
-  tc.lineWidth = s * 0.26;
-  tc.beginPath();
-  tc.moveTo(s * 0.16, topY + s * 0.06);
-  tc.lineTo(cx, botY + s * 0.04);
-  tc.lineTo(s * 0.84, topY + s * 0.06);
-  tc.stroke();
-
-  tc.strokeStyle = 'rgba(255, 253, 248, 0.96)';
-  tc.lineWidth = s * 0.22;
-  tc.beginPath();
-  tc.moveTo(s * 0.16, topY);
-  tc.lineTo(cx, botY);
-  tc.lineTo(s * 0.84, topY);
-  tc.stroke();
-}
-buildFallbackYarnTile();
-
-const customYarnImg = new Image();
-customYarnImg.onload = () => {
-  const tc = yarnTileCanvas.getContext('2d');
-  tc.clearRect(0, 0, YARN_TEX_SIZE, YARN_TEX_SIZE);
-  tc.drawImage(customYarnImg, 0, 0, YARN_TEX_SIZE, YARN_TEX_SIZE);
-};
-customYarnImg.src = 'yarn.jpg';
-
+const YARN_BUMP = 0.065;
 const NX = 47;
 const NY = 47;
 const NZ = 47;
@@ -692,8 +646,19 @@ const LAYER_COLOR_MAPS = [
   [[4, 3, 2], [6, 5, 1], [3, 2, 4]]
 ];
 
+const CUBE_FACES = [
+  { verts: [[-0.5,-0.5, 0.5],[ 0.5,-0.5, 0.5],[ 0.5, 0.5, 0.5],[-0.5, 0.5, 0.5]], shade: 1.00, dir: [ 0, 0, 1] },
+  { verts: [[ 0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5, 0.5,-0.5],[ 0.5, 0.5,-0.5]], shade: 0.72, dir: [ 0, 0,-1] },
+  { verts: [[-0.5,-0.5,-0.5],[-0.5,-0.5, 0.5],[-0.5, 0.5, 0.5],[-0.5, 0.5,-0.5]], shade: 0.82, dir: [-1, 0, 0] },
+  { verts: [[ 0.5,-0.5, 0.5],[ 0.5,-0.5,-0.5],[ 0.5, 0.5,-0.5],[ 0.5, 0.5, 0.5]], shade: 0.88, dir: [ 1, 0, 0] },
+  { verts: [[-0.5,-0.5,-0.5],[ 0.5,-0.5,-0.5],[ 0.5,-0.5, 0.5],[-0.5,-0.5, 0.5]], shade: 1.12, dir: [ 0,-1, 0] },
+  { verts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], shade: 0.62, dir: [ 0, 1, 0] }
+];
+
 let grid = new Uint8Array(TOTAL_CELLS);
 let exposedList = [];
+let visibleFaces = []; // 預先快取所有暴露的「面」，避免每一幀重算 6 次鄰居檢查
+let colorStrCache = []; // 預先算好 rgb(...) 字串
 let remainCount = 0;
 
 const idxOf = (x, y, z) => x + y * NX + z * (NX * NY);
@@ -708,6 +673,28 @@ const fillBox = (x0, x1, y0, y1, z0, z1, c) => {
     }
   }
 };
+
+function buildColorCache() {
+  colorStrCache = [];
+  for (let c = 0; c < COLORS.length; c++) {
+    if (!COLORS[c]) { colorStrCache.push(null); continue; }
+    const baseRgb = COLORS[c].rgb;
+    const perFace = [];
+    for (let fIdx = 0; fIdx < 6; fIdx++) {
+      const shade = CUBE_FACES[fIdx].shade;
+      const arr = [];
+      for (let p = 0; p < 2; p++) {
+        const knitShade = shade * (p ? (1 + YARN_BUMP) : (1 - YARN_BUMP * 0.7));
+        const r = Math.min(255, (baseRgb[0] * knitShade) | 0);
+        const g = Math.min(255, (baseRgb[1] * knitShade) | 0);
+        const b = Math.min(255, (baseRgb[2] * knitShade) | 0);
+        arr.push(`rgb(${r},${g},${b})`);
+      }
+      perFace.push(arr);
+    }
+    colorStrCache.push(perFace);
+  }
+}
 
 function applyColumnGravity(x, z) {
   let writeY = BOTTOM_Y;
@@ -913,17 +900,32 @@ function isExposedCoord(x, y, z) {
   );
 }
 
-function rebuildExposedCache() {
-  const next = [];
+// 一次建好所有「暴露方塊」與「暴露面」，渲染時完全不必再查鄰居
+function rebuildGeometryCache() {
+  exposedList = [];
+  visibleFaces = [];
   for (let z = 0; z < NZ; z++) {
     for (let y = 0; y < NY; y++) {
       for (let x = 0; x < NX; x++) {
         const c = grid[idxOf(x, y, z)];
-        if (c !== 0 && isExposedCoord(x, y, z)) next.push({ x, y, z, c });
+        if (c === 0) continue;
+        let exposed = false;
+        const parity = (x + y + z) & 1;
+        for (let fIdx = 0; fIdx < 6; fIdx++) {
+          const d = CUBE_FACES[fIdx].dir;
+          if (getCell(x + d[0], y + d[1], z + d[2]) === 0) {
+            exposed = true;
+            visibleFaces.push({
+              x, y, z, fIdx,
+              color: colorStrCache[c][fIdx][parity],
+              depth: 0
+            });
+          }
+        }
+        if (exposed) exposedList.push({ x, y, z, c });
       }
     }
   }
-  exposedList = next;
 }
 
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1054,23 +1056,19 @@ const canvas = document.getElementById('cubeCanvas');
 const ctx = canvas.getContext('2d');
 let stageCssW = 460;
 let stageCssH = 390;
-let currentDpr = 1;
 
+// 強制 dpr = 1，直接減少 75% 像素填充量
 function resizeAll() {
-  currentDpr = Math.min(window.devicePixelRatio || 1, 2);
   fxCanvas.width = window.innerWidth;
   fxCanvas.height = window.innerHeight;
   const stage = document.getElementById('stage');
   if (stage) {
     stageCssW = Math.max(240, Math.floor(stage.clientWidth));
     stageCssH = Math.max(220, Math.floor(stage.clientHeight));
-    const targetW = Math.round(stageCssW * currentDpr);
-    const targetH = Math.round(stageCssH * currentDpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
+    if (canvas.width !== stageCssW || canvas.height !== stageCssH) {
+      canvas.width = stageCssW;
+      canvas.height = stageCssH;
     }
-    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
   }
 }
 window.addEventListener('resize', resizeAll);
@@ -1268,6 +1266,7 @@ function initGame(levelIdx) {
   if (typeof levelIdx === 'number') currentLevel = levelIdx;
   const lvlData = LEVELS[currentLevel];
   COLORS = lvlData.colors;
+  buildColorCache();
   const maxColorId = COLORS.length - 1;
 
   document.body.style.background = lvlData.bg;
@@ -1301,7 +1300,7 @@ function initGame(levelIdx) {
     }
   }
   remainCount = actualTotal;
-  rebuildExposedCache();
+  rebuildGeometryCache();
 
   for (let c = 1; c <= maxColorId; c++) {
     let rem = colorTotals[c];
@@ -1484,21 +1483,6 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
   return { x: x1, y: y2, z: z2 };
 }
 
-function projectPoint(rx, ry, rz) {
-  const lvl = LEVELS[currentLevel];
-  const baseScale = lvl.scale || 5.0;
-  const fitFactor = Math.min(stageCssW / 460, stageCssH / 390);
-  const scale = baseScale * fitFactor;
-  const ySquash = lvl.ySquash || 1.0;
-  const dist = 280;
-  const f = dist / (dist - rz);
-  return {
-    x: stageCssW / 2 + rx * scale * f,
-    y: stageCssH / 2 + (ry * ySquash - (lvl.camYOffset || 0)) * scale * f,
-    z: rz
-  };
-}
-
 function spawnBeam(wx, wy, wz, colorId, slotIdx) {
   if (beams.length > 100) return;
   const slotEl = slotNodes[slotIdx];
@@ -1644,7 +1628,7 @@ function runAbsorbStep() {
       const z = (code - x) / NX;
       applyColumnGravity(x, z);
     });
-    rebuildExposedCache();
+    rebuildGeometryCache();
   }
 
   if (remainCount <= 0) {
@@ -1670,121 +1654,106 @@ function runAbsorbStep() {
   if (changed) syncSlotsUI();
 }
 
-const CUBE_FACES = [
-  { verts: [[-0.5,-0.5, 0.5],[ 0.5,-0.5, 0.5],[ 0.5, 0.5, 0.5],[-0.5, 0.5, 0.5]], shade: 1.00, dir: [ 0, 0, 1] },
-  { verts: [[ 0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5, 0.5,-0.5],[ 0.5, 0.5,-0.5]], shade: 0.72, dir: [ 0, 0,-1] },
-  { verts: [[-0.5,-0.5,-0.5],[-0.5,-0.5, 0.5],[-0.5, 0.5, 0.5],[-0.5, 0.5,-0.5]], shade: 0.82, dir: [-1, 0, 0] },
-  { verts: [[ 0.5,-0.5, 0.5],[ 0.5,-0.5,-0.5],[ 0.5, 0.5,-0.5],[ 0.5, 0.5, 0.5]], shade: 0.88, dir: [ 1, 0, 0] },
-  { verts: [[-0.5,-0.5,-0.5],[ 0.5,-0.5,-0.5],[ 0.5,-0.5, 0.5],[-0.5,-0.5, 0.5]], shade: 1.12, dir: [ 0,-1, 0] },
-  { verts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], shade: 0.62, dir: [ 0, 1, 0] }
-];
+// 預先配置 4 個頂點座標，完全避免每幀產生新陣列／物件造成 GC 卡頓
+const pxArr = new Float32Array(4);
+const pyArr = new Float32Array(4);
+const faceZ = new Float32Array(6);
 
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
   absorbTick++;
   if (absorbTick % (fastMode ? 4 : 10) === 0) runAbsorbStep();
 
-  ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
   ctx.clearRect(0, 0, stageCssW, stageCssH);
   rotY += fastMode ? 0.026 : 0.013;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
 
-  const facesToDraw = [];
-  for (let i = 0; i < exposedList.length; i++) {
-    const v = exposedList[i];
-    const baseRgb = COLORS[v.c].rgb;
-    const vx0 = v.x - halfX, vy0 = v.y - halfY, vz0 = v.z - halfZ;
+  const lvl = LEVELS[currentLevel];
+  const fitFactor = Math.min(stageCssW / 460, stageCssH / 390);
+  const scale = (lvl.scale || 5.0) * fitFactor;
+  const ySquash = lvl.ySquash || 1.0;
+  const camYOff = lvl.camYOffset || 0;
+  const cx = stageCssW * 0.5;
+  const cy = stageCssH * 0.5;
+  const dist = 280;
 
-    for (let fIdx = 0; fIdx < 6; fIdx++) {
-      const f = CUBE_FACES[fIdx];
-      const d = f.dir;
-      if (getCell(v.x + d[0], v.y + d[1], v.z + d[2]) !== 0) continue;
-
-      const nr = rotatePoint(d[0], d[1], d[2], cosY, sinY, cosX, sinX);
-      if (nr.z <= 0) continue;
-
-      const pts = new Array(4);
-      let avgZ = 0;
-      for (let k = 0; k < 4; k++) {
-        const vt = f.verts[k];
-        const r = rotatePoint(vx0 + vt[0], vy0 + vt[1], vz0 + vt[2], cosY, sinY, cosX, sinX);
-        const p = projectPoint(r.x, r.y, r.z);
-        pts[k] = p;
-        avgZ += p.z;
-      }
-      facesToDraw.push({ pts, avgZ, shade: f.shade, baseRgb });
-    }
+  // 先判定 6 個面的朝向 Z 值（每幀只算 6 次！）
+  for (let fIdx = 0; fIdx < 6; fIdx++) {
+    const d = CUBE_FACES[fIdx].dir;
+    const z1 = d[0] * sinY + d[2] * cosY;
+    faceZ[fIdx] = d[1] * sinX + z1 * cosX;
   }
 
-  facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
+  // 只對真正朝向鏡頭的面計算深度並排序，不產生任何新物件
+  const drawQueue = [];
+  for (let i = 0; i < visibleFaces.length; i++) {
+    const fc = visibleFaces[i];
+    if (faceZ[fc.fIdx] <= 0) continue;
+    const vx = fc.x - halfX;
+    const vy = fc.y - halfY;
+    const vz = fc.z - halfZ;
+    const z1 = vx * sinY + vz * cosY;
+    fc.depth = vy * sinX + z1 * cosX;
+    drawQueue.push(fc);
+  }
+  drawQueue.sort((a, b) => a.depth - b.depth);
 
-  const invTex = 1 / YARN_TEX_SIZE;
-  for (let i = 0; i < facesToDraw.length; i++) {
-    const f = facesToDraw[i];
-    const p0 = f.pts[0], p1 = f.pts[1], p2 = f.pts[2], p3 = f.pts[3];
-    const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
-    const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
-    const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
-
-    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
+  // 原地投影繪製（零記憶體配置）
+  for (let i = 0; i < drawQueue.length; i++) {
+    const fc = drawQueue[i];
+    const verts = CUBE_FACES[fc.fIdx].verts;
+    const vx0 = fc.x - halfX, vy0 = fc.y - halfY, vz0 = fc.z - halfZ;
+    for (let k = 0; k < 4; k++) {
+      const vt = verts[k];
+      const wx = vx0 + vt[0], wy = vy0 + vt[1], wz = vz0 + vt[2];
+      const x1 = wx * cosY - wz * sinY;
+      const z1 = wx * sinY + wz * cosY;
+      const y2 = wy * cosX - z1 * sinX;
+      const z2 = wy * sinX + z1 * cosX;
+      const f = dist / (dist - z2);
+      pxArr[k] = cx + x1 * scale * f;
+      pyArr[k] = cy + (y2 * ySquash - camYOff) * scale * f;
+    }
     ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.lineTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
-    ctx.lineTo(p3.x, p3.y);
+    ctx.moveTo(pxArr[0], pyArr[0]);
+    ctx.lineTo(pxArr[1], pyArr[1]);
+    ctx.lineTo(pxArr[2], pyArr[2]);
+    ctx.lineTo(pxArr[3], pyArr[3]);
     ctx.closePath();
-    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillStyle = fc.color;
     ctx.fill();
-
-    if (YARN_FACE_ALPHA > 0) {
-      const a = (p1.x - p0.x) * invTex;
-      const bM = (p1.y - p0.y) * invTex;
-      const c = (p3.x - p0.x) * invTex;
-      const dM = (p3.y - p0.y) * invTex;
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = YARN_FACE_ALPHA;
-      ctx.setTransform(
-        a * currentDpr, bM * currentDpr,
-        c * currentDpr, dM * currentDpr,
-        p0.x * currentDpr, p0.y * currentDpr
-      );
-      ctx.drawImage(yarnTileCanvas, 0, 0);
-    }
   }
-  ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  // 依據測試切換按鈕渲染「實心毛線 (無圓球)」或「小方塊一顆顆吸入」
   const rectC = canvas.getBoundingClientRect();
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
     bm.t += 0.055;
     if (bm.t >= 1) { beams.splice(i, 1); continue; }
 
-    const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
-    const p = projectPoint(r.x, r.y, r.z);
-    const sx = rectC.left + p.x * (rectC.width / stageCssW);
-    const sy = rectC.top + p.y * (rectC.height / stageCssH);
+    const wx = bm.wx - halfX, wy = bm.wy - halfY, wz = bm.wz - halfZ;
+    const x1 = wx * cosY - wz * sinY;
+    const z1 = wx * sinY + wz * cosY;
+    const y2 = wy * cosX - z1 * sinX;
+    const z2 = wy * sinX + z1 * cosX;
+    const fP = dist / (dist - z2);
+    const sx = rectC.left + (cx + x1 * scale * fP) * (rectC.width / stageCssW);
+    const sy = rectC.top + (cy + (y2 * ySquash - camYOff) * scale * fP) * (rectC.height / stageCssH);
 
     if (absorbFxMode === 'cube') {
-      // 小方塊一顆顆吸入模式
       const f = bm.t;
       const arcY = -Math.sin(f * Math.PI) * 36;
       const sway = Math.sin(f * 3.5 + bm.phase) * 8 * Math.sin(f * Math.PI);
-      const cx = sx + (bm.tx - sx) * f + sway;
-      const cy = sy + (bm.ty - sy) * f + arcY;
+      const bx = sx + (bm.tx - sx) * f + sway;
+      const by = sy + (bm.ty - sy) * f + arcY;
       const size = Math.max(4, 9.5 * (1 - f * 0.45));
       bm.rot += bm.vRot;
 
       fxCtx.save();
-      fxCtx.translate(cx, cy);
+      fxCtx.translate(bx, by);
       fxCtx.rotate(bm.rot);
       fxCtx.fillStyle = bm.color;
       fxCtx.fillRect(-size / 2, -size / 2, size, size);
@@ -1793,7 +1762,6 @@ function drawScene() {
       fxCtx.strokeRect(-size / 2, -size / 2, size, size);
       fxCtx.restore();
     } else {
-      // 實心毛線模式（已拔除同色圓球）
       fxCtx.save();
       fxCtx.globalAlpha = 1;
       fxCtx.strokeStyle = bm.color;
