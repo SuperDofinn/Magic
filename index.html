@@ -40,7 +40,6 @@
     letter-spacing: 0.4px;
   }
 
-  /* 統一垂直排版：方塊在上、搖桿在下（電腦與手機皆適用） */
   .app-shell {
     width: 100%;
     max-width: 520px;
@@ -454,7 +453,7 @@
   </div>
 </div>
 
-<div class="version-tag">v1.4.0</div>
+<div class="version-tag">v1.4.2</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -478,6 +477,67 @@
 </div>
 
 <script>
+// === 毛線貼圖微調區 ===
+const YARN_OVERLAY_ALPHA = 0.38; // 貼圖疊加強度（建議 0.20 ~ 0.65）
+const YARN_TILE_SIZE = 44;       // 內建 V 字針織紋單塊大小
+
+const yarnLayer = document.createElement('canvas');
+const yarnCtx = yarnLayer.getContext('2d');
+let yarnPattern = null;
+
+// 建立內建 V 字型平針毛線紋理（若資料夾內有 yarn.jpg 則自動切換為你的原圖）
+function buildFallbackYarnPattern() {
+  const tile = document.createElement('canvas');
+  tile.width = YARN_TILE_SIZE;
+  tile.height = YARN_TILE_SIZE;
+  const tc = tile.getContext('2d');
+  tc.fillStyle = '#e8e2d8';
+  tc.fillRect(0, 0, tile.width, tile.height);
+
+  const cols = 4, rows = 4;
+  const cw = tile.width / cols;
+  const ch = tile.height / rows;
+  tc.lineCap = 'round';
+  tc.lineJoin = 'round';
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cx = (c + 0.5) * cw;
+      const topY = r * ch + ch * 0.1;
+      const botY = r * ch + ch * 0.92;
+      // 陰影底溝
+      tc.strokeStyle = 'rgba(85, 72, 58, 0.55)';
+      tc.lineWidth = cw * 0.26;
+      tc.beginPath();
+      tc.moveTo(cx - cw * 0.34, topY + 1);
+      tc.lineTo(cx, botY + 1);
+      tc.lineTo(cx + cw * 0.34, topY + 1);
+      tc.stroke();
+      // 亮面 V 字針腳
+      tc.strokeStyle = 'rgba(255, 252, 246, 0.92)';
+      tc.lineWidth = cw * 0.22;
+      tc.beginPath();
+      tc.moveTo(cx - cw * 0.34, topY);
+      tc.lineTo(cx, botY);
+      tc.lineTo(cx + cw * 0.34, topY);
+      tc.stroke();
+    }
+  }
+  yarnPattern = yarnCtx.createPattern(tile, 'repeat');
+}
+buildFallbackYarnPattern();
+
+// 嘗試載入同資料夾的 yarn.jpg（如果使用者上傳了自己提供的毛線貼圖）
+const customYarnImg = new Image();
+customYarnImg.onload = () => {
+  const scaled = document.createElement('canvas');
+  scaled.width = 96;
+  scaled.height = 96;
+  scaled.getContext('2d').drawImage(customYarnImg, 0, 0, 96, 96);
+  yarnPattern = yarnCtx.createPattern(scaled, 'repeat');
+};
+customYarnImg.src = 'yarn.jpg';
+
 const NX = 47;
 const NY = 47;
 const NZ = 47;
@@ -492,7 +552,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
     blackBoost: 1.8,
     camYOffset: 0,
-    ySquash: 0.94, // 恢復端正方體比例，不再壓扁
+    ySquash: 0.94,
     scale: 4.35,
     colors: [
       null,
@@ -987,7 +1047,6 @@ const ctx = canvas.getContext('2d');
 let stageCssW = 460;
 let stageCssH = 390;
 
-// 導入高解析度 DPR 自適應，解決手機版出現「一條一條」的摩爾紋/條紋問題
 function resizeAll() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   fxCanvas.width = window.innerWidth;
@@ -1002,6 +1061,10 @@ function resizeAll() {
       canvas.width = targetW;
       canvas.height = targetH;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    if (yarnLayer.width !== stageCssW || yarnLayer.height !== stageCssH) {
+      yarnLayer.width = stageCssW;
+      yarnLayer.height = stageCssH;
     }
   }
 }
@@ -1480,7 +1543,6 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  // 改回「整排一起吸」：每次把目前正面看得到的整排同色方塊（上限 14 顆）一起吸走
   const maxPerSlot = fastMode ? 22 : 14;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
@@ -1650,7 +1712,6 @@ function drawScene() {
 
   facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
 
-  // 移除深色網格 stroke，改用純色緊密填滿，消除手機高解析度下「一條一條」的摩爾紋
   for (let i = 0; i < facesToDraw.length; i++) {
     const f = facesToDraw[i];
     const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
@@ -1667,13 +1728,29 @@ function drawScene() {
     ctx.fill();
   }
 
+  // 套用毛線編織紋理遮罩（僅疊加在魔方本體區域，效能極佳）
+  if (yarnPattern && facesToDraw.length > 0) {
+    yarnCtx.clearRect(0, 0, stageCssW, stageCssH);
+    yarnCtx.globalCompositeOperation = 'source-over';
+    yarnCtx.fillStyle = yarnPattern;
+    yarnCtx.fillRect(0, 0, stageCssW, stageCssH);
+    yarnCtx.globalCompositeOperation = 'destination-in';
+    yarnCtx.drawImage(canvas, 0, 0, stageCssW, stageCssH);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = YARN_OVERLAY_ALPHA;
+    ctx.drawImage(yarnLayer, 0, 0, stageCssW, stageCssH);
+    ctx.restore();
+  }
+
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  // 柔和飄動毛線 + 同色高光圓球
+  // 實心不透明毛線：斷掉就是尾巴從魔方縮短、整條被搖桿收走
   const rectC = canvas.getBoundingClientRect();
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
-    bm.t += 0.055;
+    bm.t += 0.06;
     if (bm.t >= 1) { beams.splice(i, 1); continue; }
 
     const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
@@ -1682,20 +1759,20 @@ function drawScene() {
     const sy = rectC.top + p.y * (rectC.height / stageCssH);
 
     fxCtx.save();
-    fxCtx.globalAlpha = Math.max(0, 1 - bm.t * 0.85);
+    fxCtx.globalAlpha = 1;
     fxCtx.strokeStyle = bm.color;
-    fxCtx.lineWidth = 3.0 * (1 - bm.t * 0.35);
+    fxCtx.lineWidth = 3.2;
     fxCtx.lineCap = 'round';
     fxCtx.lineJoin = 'round';
 
-    fxCtx.beginPath();
+    const startF = bm.t;
     const steps = 10;
-    let ballX = sx, ballY = sy;
+    fxCtx.beginPath();
     for (let s = 0; s <= steps; s++) {
-      const f = s / steps;
+      const f = startF + (1 - startF) * (s / steps);
       const baseX = sx + (bm.tx - sx) * f;
       const baseY = sy + (bm.ty - sy) * f;
-      const env = Math.sin(f * Math.PI) * (1 - bm.t * 0.3);
+      const env = Math.sin(f * Math.PI);
       const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
       const px = baseX + sway;
       const py = baseY + Math.cos(f * 4 + bm.phase) * 2.5 * env;
@@ -1704,19 +1781,12 @@ function drawScene() {
     }
     fxCtx.stroke();
 
-    // 計算同色圓球在毛線路徑上的目前位置
-    const bf = bm.t;
-    const bEnv = Math.sin(bf * Math.PI) * (1 - bm.t * 0.3);
-    ballX = sx + (bm.tx - sx) * bf + Math.sin(bf * 5.2 + bm.phase + bm.t * 6) * bm.amp * bEnv;
-    ballY = sy + (bm.ty - sy) * bf + Math.cos(bf * 4 + bm.phase) * 2.5 * bEnv;
-
+    const bEnv = Math.sin(startF * Math.PI);
+    const ballX = sx + (bm.tx - sx) * startF + Math.sin(startF * 5.2 + bm.phase + bm.t * 6) * bm.amp * bEnv;
+    const ballY = sy + (bm.ty - sy) * startF + Math.cos(startF * 4 + bm.phase) * 2.5 * bEnv;
     fxCtx.fillStyle = bm.color;
     fxCtx.beginPath();
     fxCtx.arc(ballX, ballY, 4.6, 0, Math.PI * 2);
-    fxCtx.fill();
-    fxCtx.fillStyle = 'rgba(255,255,255,0.48)';
-    fxCtx.beginPath();
-    fxCtx.arc(ballX - 1.3, ballY - 1.3, 1.4, 0, Math.PI * 2);
     fxCtx.fill();
     fxCtx.restore();
   }
@@ -1777,3 +1847,4 @@ drawScene();
 </script>
 </body>
 </html>
+
