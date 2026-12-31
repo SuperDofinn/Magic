@@ -404,7 +404,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.3.4</div>
+<div class="version-tag">v1.3.5</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -1343,7 +1343,7 @@ function projectPoint(rx, ry, rz) {
 }
 
 function spawnBeam(wx, wy, wz, colorId, slotIdx) {
-  if (beams.length > 80) return;
+  if (beams.length > 140) return;
   const slotEl = slotNodes[slotIdx];
   if (!slotEl) return;
   const rectS = slotEl.getBoundingClientRect();
@@ -1358,16 +1358,13 @@ function spawnBeam(wx, wy, wz, colorId, slotIdx) {
   });
 }
 
-// 嚴格檢查某顆方塊在目前旋轉角度下是否「真正毫無遮擋地面向鏡頭」
 function isStrictlyVisibleToCamera(x, y, z, cosY, sinY, cosX, sinX) {
   const sideDirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0]];
   for (let dIdx = 0; dIdx < 4; dIdx++) {
     const [dx, dy, dz] = sideDirs[dIdx];
     const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
-    // 該面必須明顯朝向玩家鏡頭
     if (nr.z <= 0.42) continue;
 
-    // 1. 正前方直線射線檢查（不能有任何方塊擋住）
     let blocked = false;
     for (let step = 1; step < NX; step++) {
       if (getCell(x + dx * step, y + dy * step, z + dz * step) !== 0) {
@@ -1377,7 +1374,6 @@ function isStrictlyVisibleToCamera(x, y, z, cosY, sinY, cosX, sinX) {
     }
     if (blocked) continue;
 
-    // 2. 側向斜角遮擋檢查：如果凹陷在兩側高牆之間，從玩家斜角視線看過去仍會被前牆擋住
     const perpX = dz;
     const perpZ = -dx;
     const side1Blocked = getCell(x + dx + perpX, y, z + dz + perpZ) !== 0 &&
@@ -1395,7 +1391,8 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  const maxPerSlot = fastMode ? 12 : 2;
+  // 方法 A：整排同步緩慢抽絲 — 一次直接把整排可見同色方塊（上限 16 顆）齊刷刷吸掉
+  const maxPerSlot = fastMode ? 24 : 16;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
@@ -1420,13 +1417,11 @@ function runAbsorbStep() {
     }
 
     let absorbed = 0;
-    while (candidates.length > 0 && absorbed < maxPerSlot && s.count > 0) {
-      const randIdx = Math.floor(Math.random() * candidates.length);
-      const picked = candidates.splice(randIdx, 1)[0];
+    for (let k = 0; k < candidates.length && absorbed < maxPerSlot && s.count > 0; k++) {
+      const picked = candidates[k];
       const v = picked.v;
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
-      // 只有真正露出在正面鏡頭視線內的方塊才畫出毛線，絕不畫穿牆破綻線
       if (picked.visibleToCam) {
         spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
       }
@@ -1456,7 +1451,7 @@ function runAbsorbStep() {
     const isFull = slots.every(s => s !== null);
     if (isFull && remainCount > 0) {
       stuckSteps++;
-      if (stuckSteps >= 120 && !deadlockWarned) {
+      if (stuckSteps >= 20 && !deadlockWarned) {
         deadlockWarned = true;
         document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
         document.getElementById('modalReplayBtn').textContent = '重玩';
@@ -1526,7 +1521,8 @@ const CUBE_FACES = [
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
   absorbTick++;
-  if (fastMode || absorbTick % 3 === 0) runAbsorbStep();
+  // 每 20 幀（約 0.33 秒）整排同步抽一次，維持約 5 秒吸完一支 200 搖桿的節奏
+  if (absorbTick % (fastMode ? 6 : 20) === 0) runAbsorbStep();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   rotY += fastMode ? 0.026 : 0.013;
