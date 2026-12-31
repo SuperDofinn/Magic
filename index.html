@@ -404,7 +404,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.3.2</div>
+<div class="version-tag">v1.3.3</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -442,7 +442,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
     blackBoost: 1.8,
     camYOffset: 0,
-    ySquash: 0.82, // 偷降視覺高度讓魔方更端正
+    ySquash: 0.82,
     scale: 4.5,
     colors: [
       null,
@@ -1342,7 +1342,6 @@ function projectPoint(rx, ry, rz) {
   };
 }
 
-// 紀錄方塊相對座標與隨機相位，讓毛線跟著魔方旋轉並產生輕微柔和的 S 型飄動
 function spawnBeam(wx, wy, wz, colorId, slotIdx) {
   if (beams.length > 80) return;
   const slotEl = slotNodes[slotIdx];
@@ -1363,7 +1362,6 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  // 約 5 秒吸完一支 200 數字搖桿（每 3 幀吸 2 顆 ≈ 40 顆/秒）
   const maxPerSlot = fastMode ? 12 : 2;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
@@ -1403,15 +1401,14 @@ function runAbsorbStep() {
       }
       if (!canSee) continue;
 
-      const r = rotatePoint(v.x - halfX, v.y - halfY, v.z - halfZ, cosY, sinY, cosX, sinX);
-      candidates.push({ v, depth: r.z });
+      candidates.push(v);
     }
 
-    candidates.sort((a, b) => b.depth - a.depth);
-
+    // 做法 A：分散均勻抽絲 — 從目前整排可見的同色方塊中隨機分散挑選，避免只吸最靠近鏡頭的角落
     let absorbed = 0;
-    for (let k = 0; k < candidates.length && absorbed < maxPerSlot && s.count > 0; k++) {
-      const v = candidates[k].v;
+    while (candidates.length > 0 && absorbed < maxPerSlot && s.count > 0) {
+      const randIdx = Math.floor(Math.random() * candidates.length);
+      const v = candidates.splice(randIdx, 1)[0];
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
       spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
@@ -1551,7 +1548,6 @@ function drawScene() {
   const isClassic = currentLevel === 0;
   ctx.lineWidth = isClassic ? 0.55 : 0.6;
 
-  // 無倒角緊密貼合正方形，使用同色微暗縫消除背景透色，並保留假貼圖微光倒角感
   for (let i = 0; i < facesToDraw.length; i++) {
     const f = facesToDraw[i];
     const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
@@ -1566,11 +1562,9 @@ function drawScene() {
     ctx.closePath();
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fill();
-    // 用同色系描邊把相鄰多邊形的反鋸齒縫隙填滿，完全不透背景
     ctx.strokeStyle = `rgb(${(r * 0.92) | 0},${(g * 0.92) | 0},${(b * 0.92) | 0})`;
     ctx.stroke();
 
-    // 貼圖式柔和光澤點（模擬微凸倒角質感）
     if (f.shade >= 0.98) {
       const gx = (f.pts[0].x + f.pts[1].x + f.pts[2].x + f.pts[3].x) * 0.25;
       const gy = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
@@ -1583,7 +1577,6 @@ function drawScene() {
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  // 輕微柔和的飄動毛線絲線（無圓球）
   const rectC = canvas.getBoundingClientRect();
   const scaleX = rectC.width / canvas.width;
   const scaleY = rectC.height / canvas.height;
@@ -1592,7 +1585,6 @@ function drawScene() {
     bm.t += 0.045;
     if (bm.t >= 1) { beams.splice(i, 1); continue; }
 
-    // 起點跟著魔方旋轉即時移動
     const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
     const p = projectPoint(r.x, r.y, r.z);
     const sx = rectC.left + p.x * scaleX;
@@ -1611,7 +1603,6 @@ function drawScene() {
       const f = s / steps;
       const baseX = sx + (bm.tx - sx) * f;
       const baseY = sy + (bm.ty - sy) * f;
-      // 柔和 S 型毛線擺動，越靠近搖桿收束越緊
       const env = Math.sin(f * Math.PI) * (1 - bm.t * 0.3);
       const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
       const px = baseX + sway;
