@@ -11,11 +11,11 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background: linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%);
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
     display: flex;
-    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
     padding: 8px 10px 10px;
     position: relative;
   }
@@ -29,19 +29,82 @@
   }
   .version-tag {
     position: fixed;
-    right: 8px;
-    bottom: 4px;
-    font-size: 10px;
+    right: 10px;
+    bottom: 6px;
+    font-size: 11px;
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.65);
+    color: rgba(255, 255, 255, 0.7);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
     pointer-events: none;
     z-index: 60;
     letter-spacing: 0.4px;
   }
+
+  /* 自適應主容器：手機直向 */
+  .app-shell {
+    width: 100%;
+    max-width: 480px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    position: relative;
+    z-index: 10;
+  }
+  .stage-col {
+    width: 100%;
+    flex: 1;
+    min-height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .control-col {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* 桌面 / 寬螢幕平板：自動切換為左右雙欄自適應 */
+  @media (min-width: 820px) {
+    body { padding: 18px 24px; }
+    .app-shell {
+      max-width: 1280px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+    .stage-col {
+      flex: 1.25;
+      height: 100%;
+      min-height: 0;
+    }
+    .control-col {
+      flex: 0.95;
+      max-width: 480px;
+      height: 100%;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      padding: 20px 18px;
+      border-radius: 26px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
+    }
+    .pool-item { height: 60px !important; }
+    .top-bar { flex-wrap: wrap; gap: 8px; }
+    .btn { padding: 6px 11px !important; font-size: 12px !important; }
+    .badge { padding: 6px 12px !important; font-size: 13px !important; }
+  }
+
   .top-bar {
     width: 100%;
-    max-width: 460px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -60,7 +123,7 @@
     text-shadow: 0 1px 3px rgba(0,0,0,0.2);
     white-space: nowrap;
   }
-  .btn-group { display: flex; gap: 4px; }
+  .btn-group { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
   .btn {
     background: rgba(255,255,255,0.32);
     border: none;
@@ -72,7 +135,9 @@
     font-size: 11px;
     white-space: nowrap;
     box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    transition: transform 0.1s, filter 0.15s;
   }
+  .btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
   .btn:active { transform: scale(0.95); }
   .btn-level {
     background: linear-gradient(135deg, #a29bfe, #6c5ce7);
@@ -99,20 +164,21 @@
   #stage {
     position: relative;
     width: 100%;
-    max-width: 460px;
-    height: 45vh;
-    min-height: 295px;
+    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 10;
-    flex-shrink: 0;
   }
-  #cubeCanvas { width: 100%; height: 100%; pointer-events: none; }
+  #cubeCanvas {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: block;
+  }
 
   .slots-wrap {
     width: 100%;
-    max-width: 460px;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     gap: 6px;
@@ -254,11 +320,9 @@
   }
   .pool-wrap {
     width: 100%;
-    max-width: 460px;
     z-index: 30;
     position: relative;
     flex-shrink: 0;
-    margin-top: 4px;
   }
   .pool-label {
     font-size: 11px;
@@ -286,7 +350,7 @@
     border-radius: 12px;
     border: none;
     padding: 0;
-    transition: transform 0.08s;
+    transition: transform 0.08s, background 0.15s;
     touch-action: manipulation;
   }
   .pool-item .joystick { transform: scale(0.86); }
@@ -297,6 +361,10 @@
     animation: firstRowGlow 1.4s ease-in-out infinite;
     position: relative;
     z-index: 2;
+  }
+  .pool-item.selectable:hover {
+    background: #fff;
+    transform: translateY(-2px) scale(1.03);
   }
   @keyframes firstRowGlow {
     0%, 100% { box-shadow: 0 3px 0 rgba(0,0,0,0.16), 0 0 0 2.5px #fff, 0 0 6px rgba(255, 235, 130, 0.65); }
@@ -328,7 +396,7 @@
     padding: 22px 24px;
     text-align: center;
     width: 90%;
-    max-width: 320px;
+    max-width: 340px;
     box-shadow: 0 12px 32px rgba(0,0,0,0.3);
   }
   .modal-box h2 { margin: 0 0 8px; color: #e67e22; }
@@ -371,6 +439,7 @@
     justify-content: space-between;
     align-items: center;
   }
+  .level-card:hover { background: #eef1f7; }
   .level-card.active {
     background: #fff3d6;
     border-color: #ff9f43;
@@ -382,29 +451,35 @@
 
 <canvas id="fxCanvas"></canvas>
 
-<div class="top-bar">
-  <div class="badge" id="remainText">剩餘：103,823</div>
-  <div class="btn-group">
-    <button class="btn btn-level" onclick="openLevelModal()">關卡</button>
-    <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM</button>
-    <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌(3)</button>
-    <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援(3)</button>
-    <button class="btn" onclick="initGame()">重玩</button>
+<div class="app-shell">
+  <div class="stage-col">
+    <div id="stage">
+      <canvas id="cubeCanvas" width="460" height="390"></canvas>
+    </div>
+  </div>
+
+  <div class="control-col">
+    <div class="top-bar">
+      <div class="badge" id="remainText">剩餘：103,823</div>
+      <div class="btn-group">
+        <button class="btn btn-level" onclick="openLevelModal()">關卡</button>
+        <button class="btn btn-bgm off" id="bgmBtn" onclick="toggleBGM()">BGM</button>
+        <button class="btn btn-shuffle" id="shuffleBtn" onclick="shufflePool()">洗牌(3)</button>
+        <button class="btn btn-rescue" id="rescueBtn" onclick="activateRescue()">救援(3)</button>
+        <button class="btn" onclick="initGame()">重玩</button>
+      </div>
+    </div>
+
+    <div class="slots-wrap" id="slots"></div>
+
+    <div class="pool-wrap">
+      <div class="pool-label" id="poolLabel">▼ 關卡：經典魔方（僅第一排可點擊）</div>
+      <div class="pool" id="pool"></div>
+    </div>
   </div>
 </div>
 
-<div id="stage">
-  <canvas id="cubeCanvas" width="460" height="390"></canvas>
-</div>
-
-<div class="slots-wrap" id="slots"></div>
-
-<div class="pool-wrap">
-  <div class="pool-label" id="poolLabel">▼ 關卡：經典魔方（僅第一排可點擊）</div>
-  <div class="pool" id="pool"></div>
-</div>
-
-<div class="version-tag">v1.3.7</div>
+<div class="version-tag">v1.3.9</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -453,8 +528,8 @@ const LEVELS = [
       { id: 5, hex: '#ff7f50', rgb: [255, 127, 80],  darkText: false },
       { id: 6, hex: '#f5f6fa', rgb: [245, 246, 250], darkText: true  },
       { id: 7, hex: '#1e1e24', rgb: [30, 30, 36],    darkText: false },
-      { id: 8, hex: '#70d6ff', rgb: [112, 214, 255], darkText: true  }, // 最上層 淺藍色 (3格厚)
-      { id: 9, hex: '#1b5e20', rgb: [27, 94, 32],    darkText: false }  // 最上層 深綠色 (3格厚)
+      { id: 8, hex: '#70d6ff', rgb: [112, 214, 255], darkText: true  },
+      { id: 9, hex: '#1b5e20', rgb: [27, 94, 32],    darkText: false }
     ]
   },
   {
@@ -635,7 +710,6 @@ function buildLevelGrid(lvl) {
         }
       }
     }
-    // 最上層新增兩個顏色（各 3 格厚）：淺藍色(8) 與 深綠色(9)
     fillBox(0, L1 - 1, 0, 2, 0, L1 - 1, 8);
     fillBox(L2 + 3, NX - 1, 0, 2, L2 + 3, NZ - 1, 9);
   } else if (lvl === 1) {
@@ -917,28 +991,40 @@ let rescueLeft = 3;
 let shuffleLeft = 3;
 let tempSlotUsedFlags = [];
 let columns = [[], [], [], [], []];
-let reservePool = []; // 滾動式動態權重搖桿備用池
+let reservePool = [];
 const rotX = -0.32;
 let rotY = 0;
 let gameOver = false;
+let beams = [];
 let particles = [];
 let rings = [];
 let confetti = [];
 let slotNodes = [];
 let stuckSteps = 0;
 let deadlockWarned = false;
-let animTime = 0;
 
 const isPoolEmpty = () => columns.every(c => c.length === 0) && reservePool.length === 0;
 
 const fxCanvas = document.getElementById('fxCanvas');
 const fxCtx = fxCanvas.getContext('2d');
-function resizeFx() {
+const canvas = document.getElementById('cubeCanvas');
+const ctx = canvas.getContext('2d');
+
+function resizeAll() {
   fxCanvas.width = window.innerWidth;
   fxCanvas.height = window.innerHeight;
+  const stage = document.getElementById('stage');
+  if (stage) {
+    const w = Math.max(240, Math.floor(stage.clientWidth));
+    const h = Math.max(220, Math.floor(stage.clientHeight));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
 }
-window.addEventListener('resize', resizeFx);
-resizeFx();
+window.addEventListener('resize', resizeAll);
+resizeAll();
 
 function openLevelModal() {
   const list = document.getElementById('levelList');
@@ -1011,7 +1097,6 @@ function spawnVictoryConfetti() {
   }
 }
 
-// 滾動式動態權重計算：即時掃描當下露在底層與外層的方塊分佈
 function computeDynamicWeights() {
   const maxColorId = COLORS.length - 1;
   const weights = new Array(maxColorId + 1).fill(0);
@@ -1144,6 +1229,7 @@ function initGame(levelIdx) {
   tempSlotUsedFlags = [];
   columns = [[], [], [], [], []];
   reservePool = [];
+  beams = [];
   particles = [];
   rings = [];
   confetti = [];
@@ -1184,7 +1270,6 @@ function initGame(levelIdx) {
     }
   }
 
-  // 依據開局當下的動態權重先填滿候補區前 3 排
   const initWeights = computeDynamicWeights();
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 5; col++) {
@@ -1197,6 +1282,7 @@ function initGame(levelIdx) {
   syncSlotsUI();
   renderPool();
   updateRescueBtn();
+  resizeAll();
 }
 
 function createJoystickEl(item) {
@@ -1290,7 +1376,6 @@ function pickFromColumn(colIdx) {
   deadlockWarned = false;
   playSound('tap');
   const picked = col.shift();
-  // 滾動式補位：當下重新計算權重補入 1 支新搖桿
   if (reservePool.length > 0) {
     const nextItem = popNextDynamicItem(computeDynamicWeights());
     if (nextItem) col.push(nextItem);
@@ -1337,8 +1422,6 @@ function checkMerge() {
   }
 }
 
-const canvas = document.getElementById('cubeCanvas');
-const ctx = canvas.getContext('2d');
 const halfX = (NX - 1) / 2;
 const halfY = (NY - 1) / 2;
 const halfZ = (NZ - 1) / 2;
@@ -1353,7 +1436,9 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
 
 function projectPoint(rx, ry, rz) {
   const lvl = LEVELS[currentLevel];
-  const scale = lvl.scale || 5.0;
+  const baseScale = lvl.scale || 5.0;
+  const fitFactor = Math.min(canvas.width / 460, canvas.height / 390);
+  const scale = baseScale * fitFactor;
   const ySquash = lvl.ySquash || 1.0;
   const dist = 280;
   const f = dist / (dist - rz);
@@ -1362,6 +1447,23 @@ function projectPoint(rx, ry, rz) {
     y: canvas.height / 2 + (ry * ySquash - (lvl.camYOffset || 0)) * scale * f,
     z: rz
   };
+}
+
+// 退回第一次取消圓球的那個版本 (v1.3.2)：動態飛線毛線（無圓球）
+function spawnBeam(wx, wy, wz, colorId, slotIdx) {
+  if (beams.length > 80) return;
+  const slotEl = slotNodes[slotIdx];
+  if (!slotEl) return;
+  const rectS = slotEl.getBoundingClientRect();
+  beams.push({
+    wx, wy, wz,
+    tx: rectS.left + rectS.width / 2,
+    ty: rectS.top + rectS.height / 2,
+    color: COLORS[colorId].hex,
+    t: 0,
+    phase: Math.random() * Math.PI * 2,
+    amp: 4 + Math.random() * 5
+  });
 }
 
 function isStrictlyVisibleToCamera(x, y, z, cosY, sinY, cosX, sinX) {
@@ -1397,7 +1499,8 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  const maxPerSlot = fastMode ? 24 : 16;
+  // 還原 v1.3.2 連續抽絲手感：每 3 幀吸 2 顆（約 5 秒吸完一支 200 搖桿）
+  const maxPerSlot = fastMode ? 12 : 2;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
@@ -1418,14 +1521,21 @@ function runAbsorbStep() {
       const visibleToCam = isStrictlyVisibleToCamera(v.x, v.y, v.z, cosY, sinY, cosX, sinX);
       if (!fastMode && !visibleToCam) continue;
 
-      candidates.push(v);
+      const r = rotatePoint(v.x - halfX, v.y - halfY, v.z - halfZ, cosY, sinY, cosX, sinX);
+      candidates.push({ v, depth: r.z, visibleToCam });
     }
+
+    candidates.sort((a, b) => b.depth - a.depth);
 
     let absorbed = 0;
     for (let k = 0; k < candidates.length && absorbed < maxPerSlot && s.count > 0; k++) {
-      const v = candidates[k];
+      const picked = candidates[k];
+      const v = picked.v;
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
+      if (picked.visibleToCam) {
+        spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
+      }
       grid[idxOf(v.x, v.y, v.z)] = 0;
       touchedColumns.add(v.x + v.z * NX);
       remainCount--;
@@ -1452,7 +1562,7 @@ function runAbsorbStep() {
     const isFull = slots.every(s => s !== null);
     if (isFull && remainCount > 0) {
       stuckSteps++;
-      if (stuckSteps >= 20 && !deadlockWarned) {
+      if (stuckSteps >= 120 && !deadlockWarned) {
         deadlockWarned = true;
         document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
         document.getElementById('modalReplayBtn').textContent = '重玩';
@@ -1521,9 +1631,8 @@ const CUBE_FACES = [
 
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
-  animTime += 0.08;
   absorbTick++;
-  if (absorbTick % (fastMode ? 6 : 20) === 0) runAbsorbStep();
+  if (fastMode || absorbTick % 3 === 0) runAbsorbStep();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   rotY += fastMode ? 0.026 : 0.013;
@@ -1592,60 +1701,42 @@ function drawScene() {
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  if (!gameOver) {
-    const rectC = canvas.getBoundingClientRect();
-    const scaleX = rectC.width / canvas.width;
-    const scaleY = rectC.height / canvas.height;
+  // 還原 v1.3.2 輕微柔和飄動的毛線絲線（無圓球）
+  const rectC = canvas.getBoundingClientRect();
+  const scaleX = rectC.width / canvas.width;
+  const scaleY = rectC.height / canvas.height;
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const bm = beams[i];
+    bm.t += 0.045;
+    if (bm.t >= 1) { beams.splice(i, 1); continue; }
 
-    for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
-      const s = slots[slotIdx];
-      if (!s || s.count <= 0) continue;
-      const slotEl = slotNodes[slotIdx];
-      if (!slotEl) continue;
-      const rectS = slotEl.getBoundingClientRect();
-      const tx = rectS.left + rectS.width / 2;
-      const ty = rectS.top + rectS.height / 2;
-      const color = COLORS[s.colorId].hex;
+    const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
+    const p = projectPoint(r.x, r.y, r.z);
+    const sx = rectC.left + p.x * scaleX;
+    const sy = rectC.top + p.y * scaleY;
 
-      let drawn = 0;
-      const maxLines = fastMode ? 20 : 14;
-      for (let i = 0; i < exposedList.length && drawn < maxLines; i++) {
-        const v = exposedList[i];
-        if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
-        if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
-        if (!fastMode && !isStrictlyVisibleToCamera(v.x, v.y, v.z, cosY, sinY, cosX, sinX)) continue;
+    fxCtx.save();
+    fxCtx.globalAlpha = Math.max(0, 1 - bm.t * 0.9);
+    fxCtx.strokeStyle = bm.color;
+    fxCtx.lineWidth = 3.2 * (1 - bm.t * 0.35);
+    fxCtx.lineCap = 'round';
+    fxCtx.lineJoin = 'round';
 
-        const r = rotatePoint(v.x - halfX, v.y - halfY, v.z - halfZ, cosY, sinY, cosX, sinX);
-        const p = projectPoint(r.x, r.y, r.z);
-        const sx = rectC.left + p.x * scaleX;
-        const sy = rectC.top + p.y * scaleY;
-
-        fxCtx.save();
-        fxCtx.globalAlpha = 0.88;
-        fxCtx.strokeStyle = color;
-        fxCtx.lineWidth = 2.6;
-        fxCtx.lineCap = 'round';
-        fxCtx.lineJoin = 'round';
-
-        const phase = (v.x * 0.7 + v.z * 0.5);
-        fxCtx.beginPath();
-        const steps = 10;
-        for (let k = 0; k <= steps; k++) {
-          const f = k / steps;
-          const baseX = sx + (tx - sx) * f;
-          const baseY = sy + (ty - sy) * f;
-          const env = Math.sin(f * Math.PI);
-          const sway = Math.sin(f * 4.5 + phase + animTime) * 4.5 * env;
-          const px = baseX + sway;
-          const py = baseY + Math.cos(f * 3.5 + phase + animTime * 0.8) * 1.8 * env;
-          if (k === 0) fxCtx.moveTo(px, py);
-          else fxCtx.lineTo(px, py);
-        }
-        fxCtx.stroke();
-        fxCtx.restore();
-        drawn++;
-      }
+    fxCtx.beginPath();
+    const steps = 10;
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps;
+      const baseX = sx + (bm.tx - sx) * f;
+      const baseY = sy + (bm.ty - sy) * f;
+      const env = Math.sin(f * Math.PI) * (1 - bm.t * 0.3);
+      const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
+      const px = baseX + sway;
+      const py = baseY + Math.cos(f * 4 + bm.phase) * 2.5 * env;
+      if (s === 0) fxCtx.moveTo(px, py);
+      else fxCtx.lineTo(px, py);
     }
+    fxCtx.stroke();
+    fxCtx.restore();
   }
 
   for (let i = rings.length - 1; i >= 0; i--) {
