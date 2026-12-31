@@ -453,7 +453,7 @@
   </div>
 </div>
 
-<div class="version-tag">v1.4.2</div>
+<div class="version-tag">v1.4.3</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -477,64 +477,52 @@
 </div>
 
 <script>
-// === 毛線貼圖微調區 ===
-const YARN_OVERLAY_ALPHA = 0.38; // 貼圖疊加強度（建議 0.20 ~ 0.65）
-const YARN_TILE_SIZE = 44;       // 內建 V 字針織紋單塊大小
+// === 單顆方塊毛線貼圖微調區 ===
+const YARN_FACE_ALPHA = 0.50; // 每個方塊面上的毛線貼圖強度（建議 0.25 ~ 0.75）
+const YARN_TEX_SIZE = 24;     // 單顆方塊貼圖解析度（越小越省手機效能）
 
-const yarnLayer = document.createElement('canvas');
-const yarnCtx = yarnLayer.getContext('2d');
-let yarnPattern = null;
+const yarnTileCanvas = document.createElement('canvas');
+yarnTileCanvas.width = YARN_TEX_SIZE;
+yarnTileCanvas.height = YARN_TEX_SIZE;
 
-// 建立內建 V 字型平針毛線紋理（若資料夾內有 yarn.jpg 則自動切換為你的原圖）
-function buildFallbackYarnPattern() {
-  const tile = document.createElement('canvas');
-  tile.width = YARN_TILE_SIZE;
-  tile.height = YARN_TILE_SIZE;
-  const tc = tile.getContext('2d');
-  tc.fillStyle = '#e8e2d8';
-  tc.fillRect(0, 0, tile.width, tile.height);
-
-  const cols = 4, rows = 4;
-  const cw = tile.width / cols;
-  const ch = tile.height / rows;
+// 產生單顆方塊用的 V 字針織紋理小圖
+function buildFallbackYarnTile() {
+  const s = YARN_TEX_SIZE;
+  const tc = yarnTileCanvas.getContext('2d');
+  tc.fillStyle = '#e5dfd5';
+  tc.fillRect(0, 0, s, s);
   tc.lineCap = 'round';
   tc.lineJoin = 'round';
 
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const cx = (c + 0.5) * cw;
-      const topY = r * ch + ch * 0.1;
-      const botY = r * ch + ch * 0.92;
-      // 陰影底溝
-      tc.strokeStyle = 'rgba(85, 72, 58, 0.55)';
-      tc.lineWidth = cw * 0.26;
-      tc.beginPath();
-      tc.moveTo(cx - cw * 0.34, topY + 1);
-      tc.lineTo(cx, botY + 1);
-      tc.lineTo(cx + cw * 0.34, topY + 1);
-      tc.stroke();
-      // 亮面 V 字針腳
-      tc.strokeStyle = 'rgba(255, 252, 246, 0.92)';
-      tc.lineWidth = cw * 0.22;
-      tc.beginPath();
-      tc.moveTo(cx - cw * 0.34, topY);
-      tc.lineTo(cx, botY);
-      tc.lineTo(cx + cw * 0.34, topY);
-      tc.stroke();
-    }
-  }
-  yarnPattern = yarnCtx.createPattern(tile, 'repeat');
-}
-buildFallbackYarnPattern();
+  const cx = s * 0.5;
+  const topY = s * 0.16;
+  const botY = s * 0.86;
+  // 陰影凹溝
+  tc.strokeStyle = 'rgba(70, 58, 45, 0.75)';
+  tc.lineWidth = s * 0.26;
+  tc.beginPath();
+  tc.moveTo(s * 0.16, topY + s * 0.06);
+  tc.lineTo(cx, botY + s * 0.04);
+  tc.lineTo(s * 0.84, topY + s * 0.06);
+  tc.stroke();
 
-// 嘗試載入同資料夾的 yarn.jpg（如果使用者上傳了自己提供的毛線貼圖）
+  // 亮面 V 字毛線針腳
+  tc.strokeStyle = 'rgba(255, 253, 248, 0.96)';
+  tc.lineWidth = s * 0.22;
+  tc.beginPath();
+  tc.moveTo(s * 0.16, topY);
+  tc.lineTo(cx, botY);
+  tc.lineTo(s * 0.84, topY);
+  tc.stroke();
+}
+buildFallbackYarnTile();
+
+// 若資料夾內有上傳 yarn.jpg，自動載入並縮小成單顆方塊貼圖
 const customYarnImg = new Image();
 customYarnImg.onload = () => {
-  const scaled = document.createElement('canvas');
-  scaled.width = 96;
-  scaled.height = 96;
-  scaled.getContext('2d').drawImage(customYarnImg, 0, 0, 96, 96);
-  yarnPattern = yarnCtx.createPattern(scaled, 'repeat');
+  const tc = yarnTileCanvas.getContext('2d');
+  tc.clearRect(0, 0, YARN_TEX_SIZE, YARN_TEX_SIZE);
+  tc.drawImage(customYarnImg, 0, 0, YARN_TEX_SIZE, YARN_TEX_SIZE);
 };
 customYarnImg.src = 'yarn.jpg';
 
@@ -1046,26 +1034,23 @@ const canvas = document.getElementById('cubeCanvas');
 const ctx = canvas.getContext('2d');
 let stageCssW = 460;
 let stageCssH = 390;
+let currentDpr = 1;
 
 function resizeAll() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  currentDpr = Math.min(window.devicePixelRatio || 1, 2);
   fxCanvas.width = window.innerWidth;
   fxCanvas.height = window.innerHeight;
   const stage = document.getElementById('stage');
   if (stage) {
     stageCssW = Math.max(240, Math.floor(stage.clientWidth));
     stageCssH = Math.max(220, Math.floor(stage.clientHeight));
-    const targetW = Math.round(stageCssW * dpr);
-    const targetH = Math.round(stageCssH * dpr);
+    const targetW = Math.round(stageCssW * currentDpr);
+    const targetH = Math.round(stageCssH * currentDpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    if (yarnLayer.width !== stageCssW || yarnLayer.height !== stageCssH) {
-      yarnLayer.width = stageCssW;
-      yarnLayer.height = stageCssH;
-    }
+    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
   }
 }
 window.addEventListener('resize', resizeAll);
@@ -1677,6 +1662,7 @@ function drawScene() {
   absorbTick++;
   if (absorbTick % (fastMode ? 4 : 10) === 0) runAbsorbStep();
 
+  ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
   ctx.clearRect(0, 0, stageCssW, stageCssH);
   rotY += fastMode ? 0.026 : 0.013;
 
@@ -1712,37 +1698,46 @@ function drawScene() {
 
   facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
 
+  const invTex = 1 / YARN_TEX_SIZE;
   for (let i = 0; i < facesToDraw.length; i++) {
     const f = facesToDraw[i];
+    const p0 = f.pts[0], p1 = f.pts[1], p2 = f.pts[2], p3 = f.pts[3];
     const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
     const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
     const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
 
+    // 1. 先畫純色底面
+    ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
     ctx.beginPath();
-    ctx.moveTo(f.pts[0].x, f.pts[0].y);
-    ctx.lineTo(f.pts[1].x, f.pts[1].y);
-    ctx.lineTo(f.pts[2].x, f.pts[2].y);
-    ctx.lineTo(f.pts[3].x, f.pts[3].y);
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
     ctx.closePath();
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fill();
-  }
 
-  // 套用毛線編織紋理遮罩（僅疊加在魔方本體區域，效能極佳）
-  if (yarnPattern && facesToDraw.length > 0) {
-    yarnCtx.clearRect(0, 0, stageCssW, stageCssH);
-    yarnCtx.globalCompositeOperation = 'source-over';
-    yarnCtx.fillStyle = yarnPattern;
-    yarnCtx.fillRect(0, 0, stageCssW, stageCssH);
-    yarnCtx.globalCompositeOperation = 'destination-in';
-    yarnCtx.drawImage(canvas, 0, 0, stageCssW, stageCssH);
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = YARN_OVERLAY_ALPHA;
-    ctx.drawImage(yarnLayer, 0, 0, stageCssW, stageCssH);
-    ctx.restore();
+    // 2. 用仿射矩陣把毛線貼圖精準貼在這顆方塊面上（跟著魔方旋轉）
+    if (YARN_FACE_ALPHA > 0) {
+      const a = (p1.x - p0.x) * invTex;
+      const bM = (p1.y - p0.y) * invTex;
+      const c = (p3.x - p0.x) * invTex;
+      const dM = (p3.y - p0.y) * invTex;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = YARN_FACE_ALPHA;
+      ctx.setTransform(
+        a * currentDpr, bM * currentDpr,
+        c * currentDpr, dM * currentDpr,
+        p0.x * currentDpr, p0.y * currentDpr
+      );
+      ctx.drawImage(yarnTileCanvas, 0, 0);
+    }
   }
+  ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
@@ -1847,4 +1842,3 @@ drawScene();
 </script>
 </body>
 </html>
-
