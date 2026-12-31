@@ -404,7 +404,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.3.5</div>
+<div class="version-tag">v1.3.7</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -438,7 +438,7 @@ const LEVELS = [
   {
     id: 0,
     name: '經典魔方',
-    tag: '103,823 格 · 7色',
+    tag: '103,823 格 · 9色',
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
     blackBoost: 1.8,
     camYOffset: 0,
@@ -452,7 +452,9 @@ const LEVELS = [
       { id: 4, hex: '#2ed573', rgb: [46, 213, 115],  darkText: false },
       { id: 5, hex: '#ff7f50', rgb: [255, 127, 80],  darkText: false },
       { id: 6, hex: '#f5f6fa', rgb: [245, 246, 250], darkText: true  },
-      { id: 7, hex: '#1e1e24', rgb: [30, 30, 36],    darkText: false }
+      { id: 7, hex: '#1e1e24', rgb: [30, 30, 36],    darkText: false },
+      { id: 8, hex: '#70d6ff', rgb: [112, 214, 255], darkText: true  }, // 最上層 淺藍色 (3格厚)
+      { id: 9, hex: '#1b5e20', rgb: [27, 94, 32],    darkText: false }  // 最上層 深綠色 (3格厚)
     ]
   },
   {
@@ -633,6 +635,9 @@ function buildLevelGrid(lvl) {
         }
       }
     }
+    // 最上層新增兩個顏色（各 3 格厚）：淺藍色(8) 與 深綠色(9)
+    fillBox(0, L1 - 1, 0, 2, 0, L1 - 1, 8);
+    fillBox(L2 + 3, NX - 1, 0, 2, L2 + 3, NZ - 1, 9);
   } else if (lvl === 1) {
     fillBox(cx - 10, cx + 10, BOTTOM_Y - 3, BOTTOM_Y, cz - 10, cz + 10, 7);
     fillBox(cx - 9, cx + 9, BOTTOM_Y - 4, BOTTOM_Y - 4, cz - 9, cz + 9, 6);
@@ -912,18 +917,19 @@ let rescueLeft = 3;
 let shuffleLeft = 3;
 let tempSlotUsedFlags = [];
 let columns = [[], [], [], [], []];
+let reservePool = []; // 滾動式動態權重搖桿備用池
 const rotX = -0.32;
 let rotY = 0;
 let gameOver = false;
-let beams = [];
 let particles = [];
 let rings = [];
 let confetti = [];
 let slotNodes = [];
 let stuckSteps = 0;
 let deadlockWarned = false;
+let animTime = 0;
 
-const isPoolEmpty = () => columns.every(c => c.length === 0);
+const isPoolEmpty = () => columns.every(c => c.length === 0) && reservePool.length === 0;
 
 const fxCanvas = document.getElementById('fxCanvas');
 const fxCtx = fxCanvas.getContext('2d');
@@ -1005,27 +1011,64 @@ function spawnVictoryConfetti() {
   }
 }
 
+// 滾動式動態權重計算：即時掃描當下露在底層與外層的方塊分佈
+function computeDynamicWeights() {
+  const maxColorId = COLORS.length - 1;
+  const weights = new Array(maxColorId + 1).fill(0);
+  const cx = (NX - 1) / 2;
+  const cz = (NZ - 1) / 2;
+
+  for (let i = 0; i < exposedList.length; i++) {
+    const v = exposedList[i];
+    if (grid[idxOf(v.x, v.y, v.z)] !== v.c) continue;
+    const isBottom = v.y === BOTTOM_Y ? 12.0 : 1.0;
+    const heightWeight = Math.pow((v.y + 1) / NY, 2.0) * 6;
+    const radialDist = Math.max(Math.abs(v.x - cx), Math.abs(v.z - cz)) / cx;
+    weights[v.c] += isBottom * heightWeight * (0.5 + radialDist * 1.2);
+  }
+  if (weights[7] !== undefined && currentLevel === 0) weights[7] *= LEVELS[0].blackBoost;
+  return weights;
+}
+
+function popNextDynamicItem(weights) {
+  if (reservePool.length === 0) return null;
+  let totalW = 0;
+  for (let i = 0; i < reservePool.length; i++) {
+    totalW += Math.max(0.5, weights[reservePool[i].colorId] || 0);
+  }
+  let r = Math.random() * totalW;
+  let pickIdx = 0;
+  for (let i = 0; i < reservePool.length; i++) {
+    r -= Math.max(0.5, weights[reservePool[i].colorId] || 0);
+    if (r <= 0) { pickIdx = i; break; }
+  }
+  return reservePool.splice(pickIdx, 1)[0];
+}
+
 function updateShuffleBtn() {
   const btn = document.getElementById('shuffleBtn');
   btn.textContent = `洗牌(${shuffleLeft})`;
-  const totalInPool = columns.reduce((sum, col) => sum + col.length, 0);
+  const totalInPool = columns.reduce((sum, col) => sum + col.length, 0) + reservePool.length;
   btn.disabled = shuffleLeft <= 0 || totalInPool <= 1 || gameOver;
 }
 
 function shufflePool() {
   if (gameOver || shuffleLeft <= 0) return;
-  const all = [];
+  const visible = [];
   columns.forEach(col => {
-    while (col.length > 0) all.push(col.shift());
+    while (col.length > 0) visible.push(col.shift());
   });
-  if (all.length <= 1) return;
+  if (visible.length + reservePool.length <= 1) return;
 
   shuffleLeft--;
-  for (let i = all.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [all[i], all[j]] = [all[j], all[i]];
+  reservePool.push(...visible);
+  const weights = computeDynamicWeights();
+  for (let row = 0; row < 3; row++) {
+    for (let c = 0; c < 5; c++) {
+      const next = popNextDynamicItem(weights);
+      if (next) columns[c].push(next);
+    }
   }
-  all.forEach((item, i) => columns[i % 5].push(item));
 
   stuckSteps = 0;
   deadlockWarned = false;
@@ -1100,7 +1143,7 @@ function initGame(levelIdx) {
   shuffleLeft = 3;
   tempSlotUsedFlags = [];
   columns = [[], [], [], [], []];
-  beams = [];
+  reservePool = [];
   particles = [];
   rings = [];
   confetti = [];
@@ -1124,7 +1167,6 @@ function initGame(levelIdx) {
   remainCount = actualTotal;
   rebuildExposedCache();
 
-  const rawPool = [];
   for (let c = 1; c <= maxColorId; c++) {
     let rem = colorTotals[c];
     while (rem > 0) {
@@ -1137,44 +1179,19 @@ function initGame(levelIdx) {
         take = 150 + Math.floor(Math.random() * 101);
         if (rem - take < 150) take = rem - 150;
       }
-      rawPool.push({ colorId: c, count: take, tier: 0 });
+      reservePool.push({ colorId: c, count: take, tier: 0 });
       rem -= take;
     }
   }
 
-  const colorWeights = new Array(maxColorId + 1).fill(0);
-  const cx = (NX - 1) / 2;
-  const cz = (NZ - 1) / 2;
-  for (let y = 0; y < NY; y++) {
-    const heightWeight = Math.pow((y + 1) / NY, 2.2) * 10;
-    for (let z = 0; z < NZ; z++) {
-      for (let x = 0; x < NX; x++) {
-        const c = grid[idxOf(x, y, z)];
-        if (c === 0) continue;
-        const radialDist = Math.max(Math.abs(x - cx), Math.abs(z - cz)) / cx;
-        const exposedBoost = isExposedCoord(x, y, z) ? 2.6 : 0.45;
-        colorWeights[c] += heightWeight * (0.4 + radialDist * 1.4) * exposedBoost;
-      }
+  // 依據開局當下的動態權重先填滿候補區前 3 排
+  const initWeights = computeDynamicWeights();
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      const item = popNextDynamicItem(initWeights);
+      if (item) columns[col].push(item);
     }
   }
-  if (colorWeights[7] !== undefined && currentLevel === 0) colorWeights[7] *= lvlData.blackBoost;
-
-  const orderedPool = [];
-  while (rawPool.length > 0) {
-    let totalW = 0;
-    for (let i = 0; i < rawPool.length; i++) {
-      totalW += Math.max(1, colorWeights[rawPool[i].colorId]);
-    }
-    let r = Math.random() * totalW;
-    let pickIdx = 0;
-    for (let i = 0; i < rawPool.length; i++) {
-      r -= Math.max(1, colorWeights[rawPool[i].colorId]);
-      if (r <= 0) { pickIdx = i; break; }
-    }
-    orderedPool.push(rawPool.splice(pickIdx, 1)[0]);
-  }
-
-  orderedPool.forEach((item, i) => columns[i % 5].push(item));
 
   buildSlotNodes();
   syncSlotsUI();
@@ -1273,6 +1290,11 @@ function pickFromColumn(colIdx) {
   deadlockWarned = false;
   playSound('tap');
   const picked = col.shift();
+  // 滾動式補位：當下重新計算權重補入 1 支新搖桿
+  if (reservePool.length > 0) {
+    const nextItem = popNextDynamicItem(computeDynamicWeights());
+    if (nextItem) col.push(nextItem);
+  }
   slots[emptyIdx] = { ...picked, spinning: false, merging: false };
   if (emptyIdx >= 6) tempSlotUsedFlags[emptyIdx - 6] = true;
 
@@ -1342,22 +1364,6 @@ function projectPoint(rx, ry, rz) {
   };
 }
 
-function spawnBeam(wx, wy, wz, colorId, slotIdx) {
-  if (beams.length > 140) return;
-  const slotEl = slotNodes[slotIdx];
-  if (!slotEl) return;
-  const rectS = slotEl.getBoundingClientRect();
-  beams.push({
-    wx, wy, wz,
-    tx: rectS.left + rectS.width / 2,
-    ty: rectS.top + rectS.height / 2,
-    color: COLORS[colorId].hex,
-    t: 0,
-    phase: Math.random() * Math.PI * 2,
-    amp: 4 + Math.random() * 5
-  });
-}
-
 function isStrictlyVisibleToCamera(x, y, z, cosY, sinY, cosX, sinX) {
   const sideDirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0]];
   for (let dIdx = 0; dIdx < 4; dIdx++) {
@@ -1391,7 +1397,6 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  // 方法 A：整排同步緩慢抽絲 — 一次直接把整排可見同色方塊（上限 16 顆）齊刷刷吸掉
   const maxPerSlot = fastMode ? 24 : 16;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
@@ -1413,18 +1418,14 @@ function runAbsorbStep() {
       const visibleToCam = isStrictlyVisibleToCamera(v.x, v.y, v.z, cosY, sinY, cosX, sinX);
       if (!fastMode && !visibleToCam) continue;
 
-      candidates.push({ v, visibleToCam });
+      candidates.push(v);
     }
 
     let absorbed = 0;
     for (let k = 0; k < candidates.length && absorbed < maxPerSlot && s.count > 0; k++) {
-      const picked = candidates[k];
-      const v = picked.v;
+      const v = candidates[k];
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
-      if (picked.visibleToCam) {
-        spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
-      }
       grid[idxOf(v.x, v.y, v.z)] = 0;
       touchedColumns.add(v.x + v.z * NX);
       remainCount--;
@@ -1520,8 +1521,8 @@ const CUBE_FACES = [
 
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
+  animTime += 0.08;
   absorbTick++;
-  // 每 20 幀（約 0.33 秒）整排同步抽一次，維持約 5 秒吸完一支 200 搖桿的節奏
   if (absorbTick % (fastMode ? 6 : 20) === 0) runAbsorbStep();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1591,41 +1592,60 @@ function drawScene() {
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  const rectC = canvas.getBoundingClientRect();
-  const scaleX = rectC.width / canvas.width;
-  const scaleY = rectC.height / canvas.height;
-  for (let i = beams.length - 1; i >= 0; i--) {
-    const bm = beams[i];
-    bm.t += 0.045;
-    if (bm.t >= 1) { beams.splice(i, 1); continue; }
+  if (!gameOver) {
+    const rectC = canvas.getBoundingClientRect();
+    const scaleX = rectC.width / canvas.width;
+    const scaleY = rectC.height / canvas.height;
 
-    const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
-    const p = projectPoint(r.x, r.y, r.z);
-    const sx = rectC.left + p.x * scaleX;
-    const sy = rectC.top + p.y * scaleY;
+    for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
+      const s = slots[slotIdx];
+      if (!s || s.count <= 0) continue;
+      const slotEl = slotNodes[slotIdx];
+      if (!slotEl) continue;
+      const rectS = slotEl.getBoundingClientRect();
+      const tx = rectS.left + rectS.width / 2;
+      const ty = rectS.top + rectS.height / 2;
+      const color = COLORS[s.colorId].hex;
 
-    fxCtx.save();
-    fxCtx.globalAlpha = Math.max(0, 1 - bm.t * 0.9);
-    fxCtx.strokeStyle = bm.color;
-    fxCtx.lineWidth = 3.2 * (1 - bm.t * 0.35);
-    fxCtx.lineCap = 'round';
-    fxCtx.lineJoin = 'round';
+      let drawn = 0;
+      const maxLines = fastMode ? 20 : 14;
+      for (let i = 0; i < exposedList.length && drawn < maxLines; i++) {
+        const v = exposedList[i];
+        if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
+        if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
+        if (!fastMode && !isStrictlyVisibleToCamera(v.x, v.y, v.z, cosY, sinY, cosX, sinX)) continue;
 
-    fxCtx.beginPath();
-    const steps = 10;
-    for (let s = 0; s <= steps; s++) {
-      const f = s / steps;
-      const baseX = sx + (bm.tx - sx) * f;
-      const baseY = sy + (bm.ty - sy) * f;
-      const env = Math.sin(f * Math.PI) * (1 - bm.t * 0.3);
-      const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
-      const px = baseX + sway;
-      const py = baseY + Math.cos(f * 4 + bm.phase) * 2.5 * env;
-      if (s === 0) fxCtx.moveTo(px, py);
-      else fxCtx.lineTo(px, py);
+        const r = rotatePoint(v.x - halfX, v.y - halfY, v.z - halfZ, cosY, sinY, cosX, sinX);
+        const p = projectPoint(r.x, r.y, r.z);
+        const sx = rectC.left + p.x * scaleX;
+        const sy = rectC.top + p.y * scaleY;
+
+        fxCtx.save();
+        fxCtx.globalAlpha = 0.88;
+        fxCtx.strokeStyle = color;
+        fxCtx.lineWidth = 2.6;
+        fxCtx.lineCap = 'round';
+        fxCtx.lineJoin = 'round';
+
+        const phase = (v.x * 0.7 + v.z * 0.5);
+        fxCtx.beginPath();
+        const steps = 10;
+        for (let k = 0; k <= steps; k++) {
+          const f = k / steps;
+          const baseX = sx + (tx - sx) * f;
+          const baseY = sy + (ty - sy) * f;
+          const env = Math.sin(f * Math.PI);
+          const sway = Math.sin(f * 4.5 + phase + animTime) * 4.5 * env;
+          const px = baseX + sway;
+          const py = baseY + Math.cos(f * 3.5 + phase + animTime * 0.8) * 1.8 * env;
+          if (k === 0) fxCtx.moveTo(px, py);
+          else fxCtx.lineTo(px, py);
+        }
+        fxCtx.stroke();
+        fxCtx.restore();
+        drawn++;
+      }
     }
-    fxCtx.stroke();
-    fxCtx.restore();
   }
 
   for (let i = rings.length - 1; i >= 0; i--) {
