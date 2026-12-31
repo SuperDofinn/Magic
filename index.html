@@ -404,7 +404,7 @@
   <div class="pool" id="pool"></div>
 </div>
 
-<div class="version-tag">v1.3.0</div>
+<div class="version-tag">v1.3.1</div>
 
 <!-- 關卡選擇視窗 -->
 <div class="modal" id="levelModal">
@@ -428,7 +428,6 @@
 </div>
 
 <script>
-// 擴充為 47 x 47 x 47，讓經典魔方突破 100,000 顆 (47^3 = 103,823)
 const NX = 47;
 const NY = 47;
 const NZ = 47;
@@ -443,7 +442,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
     blackBoost: 1.8,
     camYOffset: 0,
-    scale: 4.1,
+    scale: 4.35,
     colors: [
       null,
       { id: 1, hex: '#e52521', rgb: [229, 37, 33],   darkText: false },
@@ -462,7 +461,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #ffd194 0%, #e67e22 55%, #b33939 100%)',
     blackBoost: 1.0,
     camYOffset: 6,
-    scale: 6.2,
+    scale: 6.4,
     colors: [
       null,
       { id: 1, hex: '#fff5e6', rgb: [255, 245, 230], darkText: true  },
@@ -483,7 +482,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #74b9ff 0%, #0984e3 55%, #192a56 100%)',
     blackBoost: 1.0,
     camYOffset: 4,
-    scale: 5.8,
+    scale: 6.0,
     colors: [
       null,
       { id: 1, hex: '#f1f2f6', rgb: [241, 242, 246], darkText: true  },
@@ -503,7 +502,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #ff9ff3 0%, #ee5253 55%, #6f1e51 100%)',
     blackBoost: 1.0,
     camYOffset: 5,
-    scale: 6.2,
+    scale: 6.4,
     colors: [
       null,
       { id: 1, hex: '#ffe2e2', rgb: [255, 226, 226], darkText: true  },
@@ -523,7 +522,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #dfe6e9 0%, #b2bec3 50%, #636e72 100%)',
     blackBoost: 1.0,
     camYOffset: 7,
-    scale: 5.5,
+    scale: 5.7,
     colors: [
       null,
       { id: 1, hex: '#ffffff', rgb: [255, 255, 255], darkText: true  },
@@ -543,7 +542,7 @@ const LEVELS = [
     bg: 'linear-gradient(135deg, #a8e063 0%, #56ab2f 55%, #2e6b21 100%)',
     blackBoost: 1.0,
     camYOffset: 7,
-    scale: 6.4,
+    scale: 6.6,
     colors: [
       null,
       { id: 1, hex: '#4a2e1b', rgb: [74, 46, 27],    darkText: false },
@@ -600,19 +599,19 @@ function applyColumnGravity(x, z) {
 
 function buildLevelGrid(lvl) {
   grid.fill(0);
-  const cx = Math.floor(NX / 2); // 23
-  const cz = Math.floor(NZ / 2); // 23
+  const cx = Math.floor(NX / 2);
+  const cz = Math.floor(NZ / 2);
 
   if (lvl === 0) {
-    // 經典魔方：47 x 47 x 47 = 103,823 顆（# 字黑牆 + 內外層異色）
-    const L1 = 15, L2 = 31;
+    // 經典魔方：47 x 47 x 47 = 103,823 顆（加粗 # 字黑牆為 3 格寬，九宮格比例更端正）
+    const L1 = 14, L2 = 30;
     for (let z = 0; z < NZ; z++) {
       for (let y = 0; y < NY; y++) {
         for (let x = 0; x < NX; x++) {
           const isBlackLine =
-            x === L1 || x === L1 + 1 || x === L2 || x === L2 + 1 ||
-            y === L1 || y === L1 + 1 || y === L2 || y === L2 + 1 ||
-            z === L1 || z === L1 + 1 || z === L2 || z === L2 + 1;
+            (x >= L1 && x <= L1 + 2) || (x >= L2 && x <= L2 + 2) ||
+            (y >= L1 && y <= L1 + 2) || (y >= L2 && y <= L2 + 2) ||
+            (z >= L1 && z <= L1 + 2) || (z >= L2 && z <= L2 + 2);
           let c;
           if (isBlackLine) {
             c = 7;
@@ -1143,7 +1142,6 @@ function initGame(levelIdx) {
     }
   }
 
-  // 依據「由低至高、由外而內」計算搖桿出現權重
   const colorWeights = new Array(maxColorId + 1).fill(0);
   const cx = (NX - 1) / 2;
   const cz = (NZ - 1) / 2;
@@ -1334,7 +1332,8 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
 function projectPoint(rx, ry, rz) {
   const lvl = LEVELS[currentLevel];
   const scale = lvl.scale || 5.0;
-  const dist = 120;
+  // 拉遠攝影機距離至 280，大幅降低透視拉伸，讓魔方回歸端正正方體
+  const dist = 280;
   const f = dist / (dist - rz);
   return {
     x: canvas.width / 2 + rx * scale * f,
@@ -1344,7 +1343,7 @@ function projectPoint(rx, ry, rz) {
 }
 
 function spawnBeam(wx, wy, wz, colorId, slotIdx) {
-  if (beams.length > 36) return;
+  if (beams.length > 96) return;
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
   const rectC = canvas.getBoundingClientRect();
@@ -1369,7 +1368,8 @@ let absorbTick = 0;
 function runAbsorbStep() {
   if (gameOver) return;
   const fastMode = isPoolEmpty();
-  const maxPerSlot = fastMode ? 12 : 4;
+  // 大幅提高單次吸附上限，實現「有多少吸多少」的連續傾瀉感
+  const maxPerSlot = fastMode ? 28 : 18;
 
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
@@ -1392,7 +1392,6 @@ function runAbsorbStep() {
       if (fastMode) {
         canSee = true;
       } else {
-        // 嚴格檢查是否「轉到玩家視線內」且前方無遮擋
         for (let dIdx = 0; dIdx < 4; dIdx++) {
           const [dx, dy, dz] = sideDirs[dIdx];
           const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
@@ -1447,7 +1446,7 @@ function runAbsorbStep() {
     const isFull = slots.every(s => s !== null);
     if (isFull && remainCount > 0) {
       stuckSteps++;
-      if (stuckSteps >= 32 && !deadlockWarned) {
+      if (stuckSteps >= 120 && !deadlockWarned) {
         deadlockWarned = true;
         document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
         document.getElementById('modalReplayBtn').textContent = '重玩';
@@ -1514,7 +1513,7 @@ const CUBE_FACES = [
   { verts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], shade: 0.62, dir: [ 0, 1, 0] }
 ];
 
-// 繪製像口香糖一樣微圓倒角與光澤的四邊形面
+// 方向 A：無縫高光軟糖風（微圓倒角 + 緊密貼合無白縫）
 function drawRoundedQuad(c, pts, radiusFactor) {
   const n = 4;
   c.beginPath();
@@ -1536,7 +1535,8 @@ function drawRoundedQuad(c, pts, radiusFactor) {
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
   absorbTick++;
-  if (absorbTick % (fastMode ? 4 : 10) === 0) runAbsorbStep();
+  // 每 2 幀連續執行一次吸附，讓吸取不再分段卡頓
+  if (fastMode || absorbTick % 2 === 0) runAbsorbStep();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   rotY += fastMode ? 0.026 : 0.013;
@@ -1574,46 +1574,44 @@ function drawScene() {
   facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
 
   const isClassic = currentLevel === 0;
+  ctx.lineWidth = isClassic ? 0.35 : 0.45;
+  ctx.strokeStyle = 'rgba(0,0,0,0.09)';
+
   for (let i = 0; i < facesToDraw.length; i++) {
     const f = facesToDraw[i];
     const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
     const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
     const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
 
-    // 微圓倒角口香糖造型
-    drawRoundedQuad(ctx, f.pts, 0.18);
+    // 縮小圓角內縮至 0.06，並取消白色描邊改用極淡暗縫
+    drawRoundedQuad(ctx, f.pts, 0.06);
     ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.fill();
-
-    // 細微柔和邊光與口香糖光澤
-    ctx.strokeStyle = `rgba(255,255,255,${isClassic ? 0.14 : 0.20})`;
-    ctx.lineWidth = isClassic ? 0.45 : 0.6;
     ctx.stroke();
 
-    // 頂面／亮面加上非常微小的光澤反光點
-    if (f.shade >= 0.95) {
+    // 亮面保留微小的糖果光澤反光點
+    if (f.shade >= 1.0) {
       const gx = (f.pts[0].x + f.pts[1].x + f.pts[2].x + f.pts[3].x) * 0.25;
       const gy = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillStyle = 'rgba(255,255,255,0.20)';
       ctx.beginPath();
-      ctx.arc(gx - 0.6, gy - 0.6, isClassic ? 0.7 : 1.0, 0, Math.PI * 2);
+      ctx.arc(gx - 0.5, gy - 0.5, isClassic ? 0.55 : 0.85, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-  // 絲線 + 與方塊同色的圓球
   for (let i = beams.length - 1; i >= 0; i--) {
     const bm = beams[i];
-    bm.t += 0.1;
+    bm.t += 0.11;
     if (bm.t >= 1) { beams.splice(i, 1); continue; }
     const cx = (bm.sx + bm.tx) / 2;
     const cy = (bm.sy + bm.ty) / 2 - 42;
     fxCtx.save();
     fxCtx.globalAlpha = 1 - bm.t * 0.85;
     fxCtx.strokeStyle = bm.color;
-    fxCtx.lineWidth = 3.6 * (1 - bm.t * 0.45);
+    fxCtx.lineWidth = 3.4 * (1 - bm.t * 0.45);
     fxCtx.lineCap = 'round';
     fxCtx.beginPath();
     fxCtx.moveTo(bm.sx, bm.sy);
@@ -1623,14 +1621,13 @@ function drawScene() {
     const u = 1 - bm.t;
     const px = u * u * bm.sx + 2 * u * bm.t * cx + bm.t * bm.t * bm.tx;
     const py = u * u * bm.sy + 2 * u * bm.t * cy + bm.t * bm.t * bm.ty;
-    // 改為配合所吸方塊顏色的圓球，加上一點口香糖高光
     fxCtx.fillStyle = bm.color;
     fxCtx.beginPath();
-    fxCtx.arc(px, py, 5.2, 0, Math.PI * 2);
+    fxCtx.arc(px, py, 5.0, 0, Math.PI * 2);
     fxCtx.fill();
     fxCtx.fillStyle = 'rgba(255,255,255,0.45)';
     fxCtx.beginPath();
-    fxCtx.arc(px - 1.5, py - 1.5, 1.6, 0, Math.PI * 2);
+    fxCtx.arc(px - 1.5, py - 1.5, 1.5, 0, Math.PI * 2);
     fxCtx.fill();
     fxCtx.restore();
   }
