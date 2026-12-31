@@ -891,4 +891,800 @@ function playSound(type) {
       const o = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       o.type = 'triangle';
-      o.frequency.setValueAtTime(f, now + i * 0
+      o.frequency.setValueAtTime(f, now + i * 0.04);
+      g.gain.setValueAtTime(0.08, now + i * 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.35);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now + i * 0.04); o.stop(now + i * 0.04 + 0.36);
+    });
+  } else if (type === 'tap') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(170, now + 0.05);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.start(now); osc.stop(now + 0.07);
+  }
+}
+
+let slots = Array(6).fill(null);
+let rescueLeft = 3;
+let shuffleLeft = 3;
+let tempSlotUsedFlags = [];
+let columns = [[], [], [], [], []];
+const rotX = -0.32;
+let rotY = 0;
+let gameOver = false;
+let beams = [];
+let particles = [];
+let rings = [];
+let confetti = [];
+let slotNodes = [];
+let stuckSteps = 0;
+let deadlockWarned = false;
+
+const isPoolEmpty = () => columns.every(c => c.length === 0);
+
+const fxCanvas = document.getElementById('fxCanvas');
+const fxCtx = fxCanvas.getContext('2d');
+function resizeFx() {
+  fxCanvas.width = window.innerWidth;
+  fxCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeFx);
+resizeFx();
+
+function openLevelModal() {
+  const list = document.getElementById('levelList');
+  list.innerHTML = '';
+  LEVELS.forEach(lvl => {
+    const btn = document.createElement('button');
+    btn.className = 'level-card' + (lvl.id === currentLevel ? ' active' : '');
+    btn.innerHTML = `<span>${lvl.id + 1}. ${lvl.name}</span><span style="font-size:11px;opacity:0.75;">${lvl.tag}</span>`;
+    btn.onclick = () => {
+      closeLevelModal();
+      initGame(lvl.id);
+    };
+    list.appendChild(btn);
+  });
+  document.getElementById('levelModal').classList.add('show');
+}
+function closeLevelModal() {
+  document.getElementById('levelModal').classList.remove('show');
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('show');
+}
+
+function handleModalRightBtn() {
+  if (rescueLeft > 0 && !gameOver) {
+    activateRescue();
+  } else {
+    closeModal();
+  }
+}
+
+function spawnMergeFx(slotIdx, colorHex) {
+  const el = slotNodes[slotIdx];
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+
+  rings.push({ x: cx, y: cy, r: 10, maxR: 58, color: colorHex, t: 0 });
+  for (let i = 0; i < 16; i++) {
+    const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+    const speed = 2.4 + Math.random() * 4.0;
+    particles.push({
+      x: cx, y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 0.8,
+      size: 3.5 + Math.random() * 3.0,
+      color: i % 3 === 0 ? '#fff' : (i % 3 === 1 ? '#ffd32a' : colorHex),
+      life: 1
+    });
+  }
+}
+
+function spawnVictoryConfetti() {
+  const palette = ['#ff4757', '#ffa502', '#ffd32a', '#2ed573', '#1e90ff', '#a29bfe', '#ffffff'];
+  for (let i = 0; i < 110; i++) {
+    const fromLeft = i % 2 === 0;
+    confetti.push({
+      x: fromLeft ? Math.random() * fxCanvas.width * 0.45 : fxCanvas.width * (0.55 + Math.random() * 0.45),
+      y: fxCanvas.height * 0.35 + (Math.random() - 0.5) * 80,
+      vx: (Math.random() - 0.5) * 10 + (fromLeft ? 2.5 : -2.5),
+      vy: -6 - Math.random() * 9,
+      w: 6 + Math.random() * 6,
+      h: 12 + Math.random() * 8,
+      color: palette[Math.floor(Math.random() * palette.length)],
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.25,
+      wobble: Math.random() * 6.28
+    });
+  }
+}
+
+function updateShuffleBtn() {
+  const btn = document.getElementById('shuffleBtn');
+  btn.textContent = `洗牌(${shuffleLeft})`;
+  const totalInPool = columns.reduce((sum, col) => sum + col.length, 0);
+  btn.disabled = shuffleLeft <= 0 || totalInPool <= 1 || gameOver;
+}
+
+function shufflePool() {
+  if (gameOver || shuffleLeft <= 0) return;
+  const all = [];
+  columns.forEach(col => {
+    while (col.length > 0) all.push(col.shift());
+  });
+  if (all.length <= 1) return;
+
+  shuffleLeft--;
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  all.forEach((item, i) => columns[i % 5].push(item));
+
+  stuckSteps = 0;
+  deadlockWarned = false;
+  playSound('tap');
+  renderPool();
+}
+
+function updateRescueBtn() {
+  const btn = document.getElementById('rescueBtn');
+  btn.textContent = `救援(${rescueLeft})`;
+  btn.disabled = rescueLeft <= 0 || gameOver;
+}
+
+function activateRescue() {
+  if (rescueLeft <= 0 || gameOver) return;
+  rescueLeft--;
+  stuckSteps = 0;
+  deadlockWarned = false;
+  slots.push(null);
+  tempSlotUsedFlags.push(false);
+  playSound('tap');
+  closeModal();
+  buildSlotNodes();
+  syncSlotsUI();
+  updateRescueBtn();
+}
+
+function checkCloseTempSlots() {
+  if (slots.length <= 6) return false;
+  let closedAny = false;
+  for (let i = slots.length - 1; i >= 6; i--) {
+    const flagIdx = i - 6;
+    if (tempSlotUsedFlags[flagIdx] && slots[i] === null) {
+      slots.splice(i, 1);
+      tempSlotUsedFlags.splice(flagIdx, 1);
+      closedAny = true;
+    }
+  }
+  if (closedAny) {
+    buildSlotNodes();
+    updateRescueBtn();
+  }
+  return closedAny;
+}
+
+function buildSlotNodes() {
+  const slotsEl = document.getElementById('slots');
+  slotsEl.classList.remove('cols-7', 'cols-8', 'cols-9');
+  if (slots.length >= 7) slotsEl.classList.add(`cols-${Math.min(9, slots.length)}`);
+  slotsEl.innerHTML = '';
+  slotNodes = [];
+  for (let i = 0; i < slots.length; i++) {
+    const div = document.createElement('div');
+    div.id = `slot-${i}`;
+    div.className = 'slot' + (i >= 6 ? ' temp-slot' : '');
+    slotsEl.appendChild(div);
+    slotNodes.push(div);
+  }
+}
+
+function initGame(levelIdx) {
+  if (typeof levelIdx === 'number') currentLevel = levelIdx;
+  const lvlData = LEVELS[currentLevel];
+  COLORS = lvlData.colors;
+  const maxColorId = COLORS.length - 1;
+
+  document.body.style.background = lvlData.bg;
+  document.getElementById('poolLabel').textContent = `▼ 關卡：${lvlData.name}（僅第一排可點擊）`;
+
+  slots = Array(6).fill(null);
+  rescueLeft = 3;
+  shuffleLeft = 3;
+  tempSlotUsedFlags = [];
+  columns = [[], [], [], [], []];
+  beams = [];
+  particles = [];
+  rings = [];
+  confetti = [];
+  gameOver = false;
+  stuckSteps = 0;
+  deadlockWarned = false;
+  document.getElementById('modal').classList.remove('show');
+  document.getElementById('modalRightBtn').style.display = 'none';
+
+  buildLevelGrid(currentLevel);
+
+  const colorTotals = new Array(maxColorId + 1).fill(0);
+  let actualTotal = 0;
+  for (let i = 0; i < TOTAL_CELLS; i++) {
+    const c = grid[i];
+    if (c !== 0) {
+      colorTotals[c]++;
+      actualTotal++;
+    }
+  }
+  remainCount = actualTotal;
+  rebuildExposedCache();
+
+  const rawPool = [];
+  for (let c = 1; c <= maxColorId; c++) {
+    let rem = colorTotals[c];
+    while (rem > 0) {
+      let take;
+      if (rem <= 250) {
+        take = rem;
+      } else if (rem - 150 < 150) {
+        take = Math.round(rem / 2);
+      } else {
+        take = 150 + Math.floor(Math.random() * 101);
+        if (rem - take < 150) take = rem - 150;
+      }
+      rawPool.push({ colorId: c, count: take, tier: 0 });
+      rem -= take;
+    }
+  }
+
+  const colorWeights = new Array(maxColorId + 1).fill(0);
+  const cx = (NX - 1) / 2;
+  const cz = (NZ - 1) / 2;
+  for (let y = 0; y < NY; y++) {
+    const heightWeight = Math.pow((y + 1) / NY, 2.2) * 10;
+    for (let z = 0; z < NZ; z++) {
+      for (let x = 0; x < NX; x++) {
+        const c = grid[idxOf(x, y, z)];
+        if (c === 0) continue;
+        const radialDist = Math.max(Math.abs(x - cx), Math.abs(z - cz)) / cx;
+        const exposedBoost = isExposedCoord(x, y, z) ? 2.6 : 0.45;
+        colorWeights[c] += heightWeight * (0.4 + radialDist * 1.4) * exposedBoost;
+      }
+    }
+  }
+  if (colorWeights[7] !== undefined && currentLevel === 0) colorWeights[7] *= lvlData.blackBoost;
+
+  const orderedPool = [];
+  while (rawPool.length > 0) {
+    let totalW = 0;
+    for (let i = 0; i < rawPool.length; i++) {
+      totalW += Math.max(1, colorWeights[rawPool[i].colorId]);
+    }
+    let r = Math.random() * totalW;
+    let pickIdx = 0;
+    for (let i = 0; i < rawPool.length; i++) {
+      r -= Math.max(1, colorWeights[rawPool[i].colorId]);
+      if (r <= 0) { pickIdx = i; break; }
+    }
+    orderedPool.push(rawPool.splice(pickIdx, 1)[0]);
+  }
+
+  orderedPool.forEach((item, i) => columns[i % 5].push(item));
+
+  buildSlotNodes();
+  syncSlotsUI();
+  renderPool();
+  updateRescueBtn();
+}
+
+function createJoystickEl(item) {
+  const wrap = document.createElement('div');
+  const tier = Math.min(3, item.tier || 0);
+  wrap.className = `joystick tier-${tier}`;
+  const info = COLORS[item.colorId];
+  const textColor = info.darkText ? '#222' : '#fff';
+  wrap.innerHTML = `
+    <div class="base"></div>
+    <div class="stick-orbit">
+      <div class="shaft" style="background:${info.hex}"></div>
+      <div class="knob" style="background:${info.hex}; color:${textColor}">${item.count}</div>
+    </div>
+  `;
+  return wrap;
+}
+
+function syncSlotsUI() {
+  document.getElementById('remainText').textContent = `剩餘：${remainCount.toLocaleString()}`;
+  for (let i = 0; i < slots.length; i++) {
+    const el = slotNodes[i];
+    if (!el) continue;
+    const s = slots[i];
+    el.classList.toggle('merging', !!(s && s.merging));
+    if (!s) {
+      if (el.firstChild) el.innerHTML = '';
+      el.dataset.sig = '';
+      continue;
+    }
+    const sig = `${currentLevel}-${s.colorId}-${s.tier || 0}`;
+    if (el.dataset.sig !== sig || !el.firstChild) {
+      el.innerHTML = '';
+      el.appendChild(createJoystickEl(s));
+      el.dataset.sig = sig;
+    }
+    const joy = el.firstChild;
+    joy.classList.toggle('spinning', !!(s && s.spinning));
+    const knob = joy.querySelector('.knob');
+    if (knob && knob.textContent !== String(s.count)) knob.textContent = String(s.count);
+  }
+}
+
+function renderPool() {
+  const poolEl = document.getElementById('pool');
+  poolEl.innerHTML = '';
+  columns.forEach((col, colIdx) => {
+    const colEl = document.createElement('div');
+    colEl.className = 'pool-col';
+    for (let row = 0; row < 3; row++) {
+      const item = col[row];
+      if (!item) {
+        const div = document.createElement('div');
+        div.className = 'pool-item empty';
+        colEl.appendChild(div);
+      } else if (row === 0) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pool-item selectable';
+        btn.appendChild(createJoystickEl(item));
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          pickFromColumn(colIdx);
+        });
+        colEl.appendChild(btn);
+      } else {
+        const div = document.createElement('div');
+        div.className = 'pool-item locked';
+        div.appendChild(createJoystickEl(item));
+        colEl.appendChild(div);
+      }
+    }
+    poolEl.appendChild(colEl);
+  });
+  updateShuffleBtn();
+  if (isPoolEmpty() && !gameOver) {
+    document.getElementById('poolLabel').textContent = `⚡ ${LEVELS[currentLevel].name}：極速收尾模式啟動！`;
+  }
+}
+
+let pickLock = false;
+function pickFromColumn(colIdx) {
+  if (gameOver || pickLock) return;
+  const col = columns[colIdx];
+  if (!col.length) return;
+  const emptyIdx = slots.findIndex(s => s === null);
+  if (emptyIdx === -1) return;
+
+  pickLock = true;
+  stuckSteps = 0;
+  deadlockWarned = false;
+  playSound('tap');
+  const picked = col.shift();
+  slots[emptyIdx] = { ...picked, spinning: false, merging: false };
+  if (emptyIdx >= 6) tempSlotUsedFlags[emptyIdx - 6] = true;
+
+  checkMerge();
+  checkCloseTempSlots();
+  syncSlotsUI();
+  renderPool();
+  setTimeout(() => { pickLock = false; }, 60);
+}
+
+function checkMerge() {
+  const byColor = {};
+  slots.forEach((s, idx) => {
+    if (!s) return;
+    if (!byColor[s.colorId]) byColor[s.colorId] = [];
+    byColor[s.colorId].push(idx);
+  });
+  for (const cid in byColor) {
+    if (byColor[cid].length >= 3) {
+      const [i1, i2, i3] = byColor[cid];
+      const maxTier = Math.max(slots[i1].tier || 0, slots[i2].tier || 0, slots[i3].tier || 0);
+      slots[i1] = {
+        colorId: Number(cid),
+        count: slots[i1].count + slots[i2].count + slots[i3].count,
+        tier: maxTier + 1,
+        spinning: false,
+        merging: true
+      };
+      slots[i2] = null;
+      slots[i3] = null;
+      stuckSteps = 0;
+      deadlockWarned = false;
+      playSound('merge');
+      spawnMergeFx(i1, COLORS[Number(cid)].hex);
+      setTimeout(() => {
+        if (slots[i1]) slots[i1].merging = false;
+        syncSlotsUI();
+      }, 550);
+    }
+  }
+}
+
+const canvas = document.getElementById('cubeCanvas');
+const ctx = canvas.getContext('2d');
+const halfX = (NX - 1) / 2;
+const halfY = (NY - 1) / 2;
+const halfZ = (NZ - 1) / 2;
+
+function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
+  const x1 = x * cosY - z * sinY;
+  const z1 = x * sinY + z * cosY;
+  const y2 = y * cosX - z1 * sinX;
+  const z2 = y * sinX + z1 * cosX;
+  return { x: x1, y: y2, z: z2 };
+}
+
+function projectPoint(rx, ry, rz) {
+  const lvl = LEVELS[currentLevel];
+  const scale = lvl.scale || 5.0;
+  const ySquash = lvl.ySquash || 1.0;
+  const dist = 280;
+  const f = dist / (dist - rz);
+  return {
+    x: canvas.width / 2 + rx * scale * f,
+    y: canvas.height / 2 + (ry * ySquash - (lvl.camYOffset || 0)) * scale * f,
+    z: rz
+  };
+}
+
+function spawnBeam(wx, wy, wz, colorId, slotIdx) {
+  if (beams.length > 80) return;
+  const slotEl = slotNodes[slotIdx];
+  if (!slotEl) return;
+  const rectS = slotEl.getBoundingClientRect();
+  beams.push({
+    wx, wy, wz,
+    tx: rectS.left + rectS.width / 2,
+    ty: rectS.top + rectS.height / 2,
+    color: COLORS[colorId].hex,
+    t: 0,
+    phase: Math.random() * Math.PI * 2,
+    amp: 4 + Math.random() * 5
+  });
+}
+
+// 嚴格檢查某顆方塊在目前旋轉角度下是否「真正毫無遮擋地面向鏡頭」
+function isStrictlyVisibleToCamera(x, y, z, cosY, sinY, cosX, sinX) {
+  const sideDirs = [[0,0,1],[0,0,-1],[-1,0,0],[1,0,0]];
+  for (let dIdx = 0; dIdx < 4; dIdx++) {
+    const [dx, dy, dz] = sideDirs[dIdx];
+    const nr = rotatePoint(dx, dy, dz, cosY, sinY, cosX, sinX);
+    // 該面必須明顯朝向玩家鏡頭
+    if (nr.z <= 0.42) continue;
+
+    // 1. 正前方直線射線檢查（不能有任何方塊擋住）
+    let blocked = false;
+    for (let step = 1; step < NX; step++) {
+      if (getCell(x + dx * step, y + dy * step, z + dz * step) !== 0) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) continue;
+
+    // 2. 側向斜角遮擋檢查：如果凹陷在兩側高牆之間，從玩家斜角視線看過去仍會被前牆擋住
+    const perpX = dz;
+    const perpZ = -dx;
+    const side1Blocked = getCell(x + dx + perpX, y, z + dz + perpZ) !== 0 &&
+                         getCell(x + dx * 2 + perpX, y, z + dz * 2 + perpZ) !== 0;
+    const side2Blocked = getCell(x + dx - perpX, y, z + dz - perpZ) !== 0 &&
+                         getCell(x + dx * 2 - perpX, y, z + dz * 2 - perpZ) !== 0;
+    if (side1Blocked && side2Blocked) continue;
+
+    return true;
+  }
+  return false;
+}
+
+let absorbTick = 0;
+function runAbsorbStep() {
+  if (gameOver) return;
+  const fastMode = isPoolEmpty();
+  const maxPerSlot = fastMode ? 12 : 2;
+
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+  let changed = false;
+  let totalAbsorbedThisStep = 0;
+  const touchedColumns = new Set();
+
+  for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
+    const s = slots[slotIdx];
+    if (!s || s.count <= 0) continue;
+
+    const candidates = [];
+    for (let i = 0; i < exposedList.length; i++) {
+      const v = exposedList[i];
+      if (v.y !== BOTTOM_Y || v.c !== s.colorId) continue;
+      if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
+
+      const visibleToCam = isStrictlyVisibleToCamera(v.x, v.y, v.z, cosY, sinY, cosX, sinX);
+      if (!fastMode && !visibleToCam) continue;
+
+      candidates.push({ v, visibleToCam });
+    }
+
+    let absorbed = 0;
+    while (candidates.length > 0 && absorbed < maxPerSlot && s.count > 0) {
+      const randIdx = Math.floor(Math.random() * candidates.length);
+      const picked = candidates.splice(randIdx, 1)[0];
+      const v = picked.v;
+      if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
+
+      // 只有真正露出在正面鏡頭視線內的方塊才畫出毛線，絕不畫穿牆破綻線
+      if (picked.visibleToCam) {
+        spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
+      }
+      grid[idxOf(v.x, v.y, v.z)] = 0;
+      touchedColumns.add(v.x + v.z * NX);
+      remainCount--;
+      s.count--;
+      absorbed++;
+      totalAbsorbedThisStep++;
+      changed = true;
+    }
+
+    if (absorbed > 0) {
+      s.spinning = true;
+      playSound('collect');
+      if (s.count <= 0) slots[slotIdx] = null;
+    } else if (s.spinning) {
+      s.spinning = false;
+      changed = true;
+    }
+  }
+
+  if (totalAbsorbedThisStep > 0) {
+    stuckSteps = 0;
+    deadlockWarned = false;
+  } else {
+    const isFull = slots.every(s => s !== null);
+    if (isFull && remainCount > 0) {
+      stuckSteps++;
+      if (stuckSteps >= 120 && !deadlockWarned) {
+        deadlockWarned = true;
+        document.getElementById('modalTitle').textContent = '盤面已滿，暫時卡住！';
+        document.getElementById('modalReplayBtn').textContent = '重玩';
+        const rightBtn = document.getElementById('modalRightBtn');
+        rightBtn.style.display = 'inline-block';
+        if (rescueLeft > 0) {
+          document.getElementById('modalDesc').textContent =
+            `轉完一圈沒有可消除的顏色。你可以直接按右邊使用救援 (${rescueLeft}) 增加格子，或按左邊重玩。`;
+          rightBtn.textContent = `使用救援 (${rescueLeft})`;
+          rightBtn.className = 'rescue-action';
+        } else {
+          document.getElementById('modalDesc').textContent =
+            '轉完一圈沒有可消除的顏色，且救援次數已用完。你可以先關閉再試試，或按左邊重玩。';
+          rightBtn.textContent = '關閉再試試';
+          rightBtn.className = 'secondary';
+        }
+        document.getElementById('modal').classList.add('show');
+      }
+    } else {
+      stuckSteps = 0;
+    }
+  }
+
+  if (checkCloseTempSlots()) changed = true;
+
+  if (touchedColumns.size > 0) {
+    touchedColumns.forEach(code => {
+      const x = code % NX;
+      const z = (code - x) / NX;
+      applyColumnGravity(x, z);
+    });
+    rebuildExposedCache();
+  }
+
+  if (remainCount <= 0) {
+    gameOver = true;
+    playSound('win');
+    spawnVictoryConfetti();
+    updateRescueBtn();
+    updateShuffleBtn();
+    document.getElementById('modalTitle').textContent = '🎉 關卡全數清空！';
+    document.getElementById('modalDesc').textContent = `恭喜你成功通關【${LEVELS[currentLevel].name}】！`;
+    document.getElementById('modalReplayBtn').textContent = '再玩一次';
+    const rightBtn = document.getElementById('modalRightBtn');
+    rightBtn.style.display = 'inline-block';
+    rightBtn.textContent = '選擇關卡';
+    rightBtn.className = 'rescue-action';
+    rightBtn.onclick = () => {
+      closeModal();
+      openLevelModal();
+    };
+    document.getElementById('modal').classList.add('show');
+  }
+
+  if (changed) syncSlotsUI();
+}
+
+const CUBE_FACES = [
+  { verts: [[-0.5,-0.5, 0.5],[ 0.5,-0.5, 0.5],[ 0.5, 0.5, 0.5],[-0.5, 0.5, 0.5]], shade: 1.00, dir: [ 0, 0, 1] },
+  { verts: [[ 0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5, 0.5,-0.5],[ 0.5, 0.5,-0.5]], shade: 0.72, dir: [ 0, 0,-1] },
+  { verts: [[-0.5,-0.5,-0.5],[-0.5,-0.5, 0.5],[-0.5, 0.5, 0.5],[-0.5, 0.5,-0.5]], shade: 0.82, dir: [-1, 0, 0] },
+  { verts: [[ 0.5,-0.5, 0.5],[ 0.5,-0.5,-0.5],[ 0.5, 0.5,-0.5],[ 0.5, 0.5, 0.5]], shade: 0.88, dir: [ 1, 0, 0] },
+  { verts: [[-0.5,-0.5,-0.5],[ 0.5,-0.5,-0.5],[ 0.5,-0.5, 0.5],[-0.5,-0.5, 0.5]], shade: 1.12, dir: [ 0,-1, 0] },
+  { verts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], shade: 0.62, dir: [ 0, 1, 0] }
+];
+
+function drawScene() {
+  const fastMode = isPoolEmpty() && !gameOver;
+  absorbTick++;
+  if (fastMode || absorbTick % 3 === 0) runAbsorbStep();
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  rotY += fastMode ? 0.026 : 0.013;
+
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+  const facesToDraw = [];
+  for (let i = 0; i < exposedList.length; i++) {
+    const v = exposedList[i];
+    const baseRgb = COLORS[v.c].rgb;
+    const vx0 = v.x - halfX, vy0 = v.y - halfY, vz0 = v.z - halfZ;
+
+    for (let fIdx = 0; fIdx < 6; fIdx++) {
+      const f = CUBE_FACES[fIdx];
+      const d = f.dir;
+      if (getCell(v.x + d[0], v.y + d[1], v.z + d[2]) !== 0) continue;
+
+      const nr = rotatePoint(d[0], d[1], d[2], cosY, sinY, cosX, sinX);
+      if (nr.z <= 0) continue;
+
+      const pts = new Array(4);
+      let avgZ = 0;
+      for (let k = 0; k < 4; k++) {
+        const vt = f.verts[k];
+        const r = rotatePoint(vx0 + vt[0], vy0 + vt[1], vz0 + vt[2], cosY, sinY, cosX, sinX);
+        const p = projectPoint(r.x, r.y, r.z);
+        pts[k] = p;
+        avgZ += p.z;
+      }
+      facesToDraw.push({ pts, avgZ, shade: f.shade, baseRgb });
+    }
+  }
+
+  facesToDraw.sort((a, b) => a.avgZ - b.avgZ);
+
+  const isClassic = currentLevel === 0;
+  ctx.lineWidth = isClassic ? 0.55 : 0.6;
+
+  for (let i = 0; i < facesToDraw.length; i++) {
+    const f = facesToDraw[i];
+    const r = Math.min(255, (f.baseRgb[0] * f.shade) | 0);
+    const g = Math.min(255, (f.baseRgb[1] * f.shade) | 0);
+    const b = Math.min(255, (f.baseRgb[2] * f.shade) | 0);
+
+    ctx.beginPath();
+    ctx.moveTo(f.pts[0].x, f.pts[0].y);
+    ctx.lineTo(f.pts[1].x, f.pts[1].y);
+    ctx.lineTo(f.pts[2].x, f.pts[2].y);
+    ctx.lineTo(f.pts[3].x, f.pts[3].y);
+    ctx.closePath();
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgb(${(r * 0.92) | 0},${(g * 0.92) | 0},${(b * 0.92) | 0})`;
+    ctx.stroke();
+
+    if (f.shade >= 0.98) {
+      const gx = (f.pts[0].x + f.pts[1].x + f.pts[2].x + f.pts[3].x) * 0.25;
+      const gy = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.beginPath();
+      ctx.arc(gx - 0.5, gy - 0.5, isClassic ? 0.55 : 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+  const rectC = canvas.getBoundingClientRect();
+  const scaleX = rectC.width / canvas.width;
+  const scaleY = rectC.height / canvas.height;
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const bm = beams[i];
+    bm.t += 0.045;
+    if (bm.t >= 1) { beams.splice(i, 1); continue; }
+
+    const r = rotatePoint(bm.wx - halfX, bm.wy - halfY, bm.wz - halfZ, cosY, sinY, cosX, sinX);
+    const p = projectPoint(r.x, r.y, r.z);
+    const sx = rectC.left + p.x * scaleX;
+    const sy = rectC.top + p.y * scaleY;
+
+    fxCtx.save();
+    fxCtx.globalAlpha = Math.max(0, 1 - bm.t * 0.9);
+    fxCtx.strokeStyle = bm.color;
+    fxCtx.lineWidth = 3.2 * (1 - bm.t * 0.35);
+    fxCtx.lineCap = 'round';
+    fxCtx.lineJoin = 'round';
+
+    fxCtx.beginPath();
+    const steps = 10;
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps;
+      const baseX = sx + (bm.tx - sx) * f;
+      const baseY = sy + (bm.ty - sy) * f;
+      const env = Math.sin(f * Math.PI) * (1 - bm.t * 0.3);
+      const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
+      const px = baseX + sway;
+      const py = baseY + Math.cos(f * 4 + bm.phase) * 2.5 * env;
+      if (s === 0) fxCtx.moveTo(px, py);
+      else fxCtx.lineTo(px, py);
+    }
+    fxCtx.stroke();
+    fxCtx.restore();
+  }
+
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const rg = rings[i];
+    rg.t += 0.06;
+    if (rg.t >= 1) { rings.splice(i, 1); continue; }
+    const r = rg.r + (rg.maxR - rg.r) * rg.t;
+    fxCtx.save();
+    fxCtx.globalAlpha = 1 - rg.t;
+    fxCtx.strokeStyle = rg.color;
+    fxCtx.lineWidth = 6 * (1 - rg.t);
+    fxCtx.beginPath();
+    fxCtx.arc(rg.x, rg.y, r, 0, Math.PI * 2);
+    fxCtx.stroke();
+    fxCtx.restore();
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.vy += 0.14;
+    pt.life -= 0.032;
+    if (pt.life <= 0) { particles.splice(i, 1); continue; }
+    fxCtx.save();
+    fxCtx.globalAlpha = pt.life;
+    fxCtx.fillStyle = pt.color;
+    fxCtx.beginPath();
+    fxCtx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.restore();
+  }
+
+  for (let i = confetti.length - 1; i >= 0; i--) {
+    const cf = confetti[i];
+    cf.wobble += 0.12;
+    cf.x += cf.vx + Math.sin(cf.wobble) * 1.4;
+    cf.y += cf.vy;
+    cf.vy += 0.24;
+    cf.vx *= 0.985;
+    cf.rot += cf.vRot;
+    if (cf.y > fxCanvas.height + 40) { confetti.splice(i, 1); continue; }
+    fxCtx.save();
+    fxCtx.translate(cf.x, cf.y);
+    fxCtx.rotate(cf.rot);
+    fxCtx.fillStyle = cf.color;
+    fxCtx.fillRect(-cf.w / 2, -cf.h / 2, cf.w, cf.h);
+    fxCtx.restore();
+  }
+
+  requestAnimationFrame(drawScene);
+}
+
+initGame(0);
+drawScene();
+</script>
+</body>
+</html>
