@@ -462,7 +462,7 @@
   </div>
 </div>
 
-<div class="version-tag">v1.4.6</div>
+<div class="version-tag">v1.4.8</div>
 
 <div class="modal" id="levelModal">
   <div class="modal-box">
@@ -484,7 +484,7 @@
 </div>
 
 <script>
-// === 吸附特效測試切換：'yarn' (實心毛線，無圓球) / 'cube' (小方塊一顆顆飛入) ===
+// === 吸附特效測試切換：'yarn' (持續黏住、沒得吸才斷開收回) / 'cube' (小方塊一顆顆飛入) ===
 let absorbFxMode = 'yarn';
 function toggleFxMode() {
   absorbFxMode = absorbFxMode === 'yarn' ? 'cube' : 'yarn';
@@ -512,7 +512,7 @@ const LEVELS = [
     name: '經典魔方',
     tag: '103,823 格 · 9色',
     bg: 'linear-gradient(135deg, #f8c38c 0%, #f3a668 50%, #e99152 100%)',
-    blackBoost: 1.8,
+    blackBoost: 1.0, // 移除黑色的 1.8 倍加成，改為公平自然出現
     camYOffset: 0,
     ySquash: 0.94,
     scale: 4.35,
@@ -657,8 +657,8 @@ const CUBE_FACES = [
 
 let grid = new Uint8Array(TOTAL_CELLS);
 let exposedList = [];
-let visibleFaces = []; // 預先快取所有暴露的「面」，避免每一幀重算 6 次鄰居檢查
-let colorStrCache = []; // 預先算好 rgb(...) 字串
+let visibleFaces = [];
+let colorStrCache = [];
 let remainCount = 0;
 
 const idxOf = (x, y, z) => x + y * NX + z * (NX * NY);
@@ -892,15 +892,6 @@ function buildLevelGrid(lvl) {
   }
 }
 
-function isExposedCoord(x, y, z) {
-  return (
-    getCell(x + 1, y, z) === 0 || getCell(x - 1, y, z) === 0 ||
-    getCell(x, y + 1, z) === 0 || getCell(x, y - 1, z) === 0 ||
-    getCell(x, y, z + 1) === 0 || getCell(x, y, z - 1) === 0
-  );
-}
-
-// 一次建好所有「暴露方塊」與「暴露面」，渲染時完全不必再查鄰居
 function rebuildGeometryCache() {
   exposedList = [];
   visibleFaces = [];
@@ -1040,13 +1031,16 @@ let reservePool = [];
 const rotX = -0.32;
 let rotY = 0;
 let gameOver = false;
-let beams = [];
+let activeYarns = new Map();
+let retractingYarns = [];
+let cubeParticles = [];
 let particles = [];
 let rings = [];
 let confetti = [];
 let slotNodes = [];
 let stuckSteps = 0;
 let deadlockWarned = false;
+let animTime = 0;
 
 const isPoolEmpty = () => columns.every(c => c.length === 0) && reservePool.length === 0;
 
@@ -1057,7 +1051,6 @@ const ctx = canvas.getContext('2d');
 let stageCssW = 460;
 let stageCssH = 390;
 
-// 強制 dpr = 1，直接減少 75% 像素填充量
 function resizeAll() {
   fxCanvas.width = window.innerWidth;
   fxCanvas.height = window.innerHeight;
@@ -1262,6 +1255,15 @@ function buildSlotNodes() {
   }
 }
 
+function releaseSlotYarns(slotIdx) {
+  const arr = activeYarns.get(slotIdx);
+  if (!arr || arr.length === 0) return;
+  for (let i = 0; i < arr.length; i++) {
+    retractingYarns.push({ ...arr[i], t: 0 });
+  }
+  activeYarns.delete(slotIdx);
+}
+
 function initGame(levelIdx) {
   if (typeof levelIdx === 'number') currentLevel = levelIdx;
   const lvlData = LEVELS[currentLevel];
@@ -1278,7 +1280,9 @@ function initGame(levelIdx) {
   tempSlotUsedFlags = [];
   columns = [[], [], [], [], []];
   reservePool = [];
-  beams = [];
+  activeYarns.clear();
+  retractingYarns = [];
+  cubeParticles = [];
   particles = [];
   rings = [];
   confetti = [];
@@ -1450,6 +1454,8 @@ function checkMerge() {
     if (byColor[cid].length >= 3) {
       const [i1, i2, i3] = byColor[cid];
       const maxTier = Math.max(slots[i1].tier || 0, slots[i2].tier || 0, slots[i3].tier || 0);
+      releaseSlotYarns(i2);
+      releaseSlotYarns(i3);
       slots[i1] = {
         colorId: Number(cid),
         count: slots[i1].count + slots[i2].count + slots[i3].count,
@@ -1483,19 +1489,18 @@ function rotatePoint(x, y, z, cosY, sinY, cosX, sinX) {
   return { x: x1, y: y2, z: z2 };
 }
 
-function spawnBeam(wx, wy, wz, colorId, slotIdx) {
-  if (beams.length > 100) return;
+function spawnCubeParticle(wx, wy, wz, colorId, slotIdx) {
+  if (cubeParticles.length > 100) return;
   const slotEl = slotNodes[slotIdx];
   if (!slotEl) return;
   const rectS = slotEl.getBoundingClientRect();
-  beams.push({
+  cubeParticles.push({
     wx, wy, wz,
     tx: rectS.left + rectS.width / 2,
     ty: rectS.top + rectS.height / 2,
     color: COLORS[colorId].hex,
     t: 0,
     phase: Math.random() * Math.PI * 2,
-    amp: 4 + Math.random() * 5,
     rot: Math.random() * Math.PI * 2,
     vRot: (Math.random() - 0.5) * 0.25
   });
@@ -1544,7 +1549,10 @@ function runAbsorbStep() {
 
   for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
     const s = slots[slotIdx];
-    if (!s || s.count <= 0) continue;
+    if (!s || s.count <= 0) {
+      releaseSlotYarns(slotIdx);
+      continue;
+    }
 
     const candidates = [];
     for (let i = 0; i < exposedList.length; i++) {
@@ -1561,6 +1569,12 @@ function runAbsorbStep() {
 
     candidates.sort((a, b) => b.depth - a.depth);
 
+    const slotEl = slotNodes[slotIdx];
+    const rectS = slotEl ? slotEl.getBoundingClientRect() : null;
+    const tx = rectS ? rectS.left + rectS.width / 2 : 0;
+    const ty = rectS ? rectS.top + rectS.height / 2 : 0;
+
+    const newYarns = [];
     let absorbed = 0;
     for (let k = 0; k < candidates.length && absorbed < maxPerSlot && s.count > 0; k++) {
       const picked = candidates[k];
@@ -1568,7 +1582,17 @@ function runAbsorbStep() {
       if (grid[idxOf(v.x, v.y, v.z)] !== s.colorId) continue;
 
       if (picked.visibleToCam) {
-        spawnBeam(v.x, v.y, v.z, v.c, slotIdx);
+        if (absorbFxMode === 'cube') {
+          spawnCubeParticle(v.x, v.y, v.z, v.c, slotIdx);
+        } else {
+          newYarns.push({
+            wx: v.x, wy: v.y, wz: v.z,
+            tx, ty,
+            color: COLORS[v.c].hex,
+            phase: (v.x * 0.7 + v.z * 0.5),
+            amp: 3.5 + ((k % 3) * 1.4)
+          });
+        }
       }
       grid[idxOf(v.x, v.y, v.z)] = 0;
       touchedColumns.add(v.x + v.z * NX);
@@ -1582,10 +1606,19 @@ function runAbsorbStep() {
     if (absorbed > 0) {
       s.spinning = true;
       playSound('collect');
-      if (s.count <= 0) slots[slotIdx] = null;
-    } else if (s.spinning) {
-      s.spinning = false;
-      changed = true;
+      if (newYarns.length > 0 && absorbFxMode === 'yarn') {
+        activeYarns.set(slotIdx, newYarns);
+      }
+      if (s.count <= 0) {
+        releaseSlotYarns(slotIdx);
+        slots[slotIdx] = null;
+      }
+    } else {
+      releaseSlotYarns(slotIdx);
+      if (s.spinning) {
+        s.spinning = false;
+        changed = true;
+      }
     }
   }
 
@@ -1633,6 +1666,7 @@ function runAbsorbStep() {
 
   if (remainCount <= 0) {
     gameOver = true;
+    activeYarns.forEach((_, idx) => releaseSlotYarns(idx));
     playSound('win');
     spawnVictoryConfetti();
     updateRescueBtn();
@@ -1654,13 +1688,47 @@ function runAbsorbStep() {
   if (changed) syncSlotsUI();
 }
 
-// 預先配置 4 個頂點座標，完全避免每幀產生新陣列／物件造成 GC 卡頓
 const pxArr = new Float32Array(4);
 const pyArr = new Float32Array(4);
 const faceZ = new Float32Array(6);
 
+function drawYarnStrand(bm, startF, cosY, sinY, cosX, sinX, scale, ySquash, camYOff, cx, cy, dist, rectC) {
+  const wx = bm.wx - halfX, wy = bm.wy - halfY, wz = bm.wz - halfZ;
+  const x1 = wx * cosY - wz * sinY;
+  const z1 = wx * sinY + wz * cosY;
+  const y2 = wy * cosX - z1 * sinX;
+  const z2 = wy * sinX + z1 * cosX;
+  const fP = dist / (dist - z2);
+  const sx = rectC.left + (cx + x1 * scale * fP) * (rectC.width / stageCssW);
+  const sy = rectC.top + (cy + (y2 * ySquash - camYOff) * scale * fP) * (rectC.height / stageCssH);
+
+  fxCtx.save();
+  fxCtx.globalAlpha = 1;
+  fxCtx.strokeStyle = bm.color;
+  fxCtx.lineWidth = 3.0;
+  fxCtx.lineCap = 'round';
+  fxCtx.lineJoin = 'round';
+
+  const steps = 10;
+  fxCtx.beginPath();
+  for (let s = 0; s <= steps; s++) {
+    const f = startF + (1 - startF) * (s / steps);
+    const baseX = sx + (bm.tx - sx) * f;
+    const baseY = sy + (bm.ty - sy) * f;
+    const env = Math.sin(f * Math.PI);
+    const sway = Math.sin(f * 4.8 + bm.phase + animTime) * bm.amp * env;
+    const px = baseX + sway;
+    const py = baseY + Math.cos(f * 3.8 + bm.phase + animTime * 0.7) * 1.8 * env;
+    if (s === 0) fxCtx.moveTo(px, py);
+    else fxCtx.lineTo(px, py);
+  }
+  fxCtx.stroke();
+  fxCtx.restore();
+}
+
 function drawScene() {
   const fastMode = isPoolEmpty() && !gameOver;
+  animTime += 0.14;
   absorbTick++;
   if (absorbTick % (fastMode ? 4 : 10) === 0) runAbsorbStep();
 
@@ -1679,14 +1747,12 @@ function drawScene() {
   const cy = stageCssH * 0.5;
   const dist = 280;
 
-  // 先判定 6 個面的朝向 Z 值（每幀只算 6 次！）
   for (let fIdx = 0; fIdx < 6; fIdx++) {
     const d = CUBE_FACES[fIdx].dir;
     const z1 = d[0] * sinY + d[2] * cosY;
     faceZ[fIdx] = d[1] * sinX + z1 * cosX;
   }
 
-  // 只對真正朝向鏡頭的面計算深度並排序，不產生任何新物件
   const drawQueue = [];
   for (let i = 0; i < visibleFaces.length; i++) {
     const fc = visibleFaces[i];
@@ -1700,7 +1766,6 @@ function drawScene() {
   }
   drawQueue.sort((a, b) => a.depth - b.depth);
 
-  // 原地投影繪製（零記憶體配置）
   for (let i = 0; i < drawQueue.length; i++) {
     const fc = drawQueue[i];
     const verts = CUBE_FACES[fc.fIdx].verts;
@@ -1727,12 +1792,27 @@ function drawScene() {
   }
 
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
-
   const rectC = canvas.getBoundingClientRect();
-  for (let i = beams.length - 1; i >= 0; i--) {
-    const bm = beams[i];
+
+  if (absorbFxMode === 'yarn') {
+    activeYarns.forEach(arr => {
+      for (let i = 0; i < arr.length; i++) {
+        drawYarnStrand(arr[i], 0, cosY, sinY, cosX, sinX, scale, ySquash, camYOff, cx, cy, dist, rectC);
+      }
+    });
+  }
+
+  for (let i = retractingYarns.length - 1; i >= 0; i--) {
+    const bm = retractingYarns[i];
+    bm.t += 0.085;
+    if (bm.t >= 1) { retractingYarns.splice(i, 1); continue; }
+    drawYarnStrand(bm, bm.t, cosY, sinY, cosX, sinX, scale, ySquash, camYOff, cx, cy, dist, rectC);
+  }
+
+  for (let i = cubeParticles.length - 1; i >= 0; i--) {
+    const bm = cubeParticles[i];
     bm.t += 0.055;
-    if (bm.t >= 1) { beams.splice(i, 1); continue; }
+    if (bm.t >= 1) { cubeParticles.splice(i, 1); continue; }
 
     const wx = bm.wx - halfX, wy = bm.wy - halfY, wz = bm.wz - halfZ;
     const x1 = wx * cosY - wz * sinY;
@@ -1743,49 +1823,23 @@ function drawScene() {
     const sx = rectC.left + (cx + x1 * scale * fP) * (rectC.width / stageCssW);
     const sy = rectC.top + (cy + (y2 * ySquash - camYOff) * scale * fP) * (rectC.height / stageCssH);
 
-    if (absorbFxMode === 'cube') {
-      const f = bm.t;
-      const arcY = -Math.sin(f * Math.PI) * 36;
-      const sway = Math.sin(f * 3.5 + bm.phase) * 8 * Math.sin(f * Math.PI);
-      const bx = sx + (bm.tx - sx) * f + sway;
-      const by = sy + (bm.ty - sy) * f + arcY;
-      const size = Math.max(4, 9.5 * (1 - f * 0.45));
-      bm.rot += bm.vRot;
+    const f = bm.t;
+    const arcY = -Math.sin(f * Math.PI) * 36;
+    const sway = Math.sin(f * 3.5 + bm.phase) * 8 * Math.sin(f * Math.PI);
+    const bx = sx + (bm.tx - sx) * f + sway;
+    const by = sy + (bm.ty - sy) * f + arcY;
+    const size = Math.max(4, 9.5 * (1 - f * 0.45));
+    bm.rot += bm.vRot;
 
-      fxCtx.save();
-      fxCtx.translate(bx, by);
-      fxCtx.rotate(bm.rot);
-      fxCtx.fillStyle = bm.color;
-      fxCtx.fillRect(-size / 2, -size / 2, size, size);
-      fxCtx.strokeStyle = 'rgba(255,255,255,0.45)';
-      fxCtx.lineWidth = 1;
-      fxCtx.strokeRect(-size / 2, -size / 2, size, size);
-      fxCtx.restore();
-    } else {
-      fxCtx.save();
-      fxCtx.globalAlpha = 1;
-      fxCtx.strokeStyle = bm.color;
-      fxCtx.lineWidth = 3.2;
-      fxCtx.lineCap = 'round';
-      fxCtx.lineJoin = 'round';
-
-      const startF = bm.t;
-      const steps = 10;
-      fxCtx.beginPath();
-      for (let s = 0; s <= steps; s++) {
-        const f = startF + (1 - startF) * (s / steps);
-        const baseX = sx + (bm.tx - sx) * f;
-        const baseY = sy + (bm.ty - sy) * f;
-        const env = Math.sin(f * Math.PI);
-        const sway = Math.sin(f * 5.2 + bm.phase + bm.t * 6) * bm.amp * env;
-        const px = baseX + sway;
-        const py = baseY + Math.cos(f * 4 + bm.phase) * 2.5 * env;
-        if (s === 0) fxCtx.moveTo(px, py);
-        else fxCtx.lineTo(px, py);
-      }
-      fxCtx.stroke();
-      fxCtx.restore();
-    }
+    fxCtx.save();
+    fxCtx.translate(bx, by);
+    fxCtx.rotate(bm.rot);
+    fxCtx.fillStyle = bm.color;
+    fxCtx.fillRect(-size / 2, -size / 2, size, size);
+    fxCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+    fxCtx.lineWidth = 1;
+    fxCtx.strokeRect(-size / 2, -size / 2, size, size);
+    fxCtx.restore();
   }
 
   for (let i = rings.length - 1; i >= 0; i--) {
